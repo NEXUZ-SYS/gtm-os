@@ -7,8 +7,8 @@ function deriveKey(secret: string, salt: Buffer): Buffer {
 }
 
 function getSecret(): string {
-  const secret = process.env.LINKEDIN_ENCRYPTION_KEY;
-  if (!secret) throw new Error("LINKEDIN_ENCRYPTION_KEY not set");
+  const secret = process.env.ENCRYPTION_KEY ?? process.env.LINKEDIN_ENCRYPTION_KEY;
+  if (!secret) throw new Error("ENCRYPTION_KEY not set");
   return secret;
 }
 

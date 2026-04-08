@@ -37,7 +37,7 @@ Return JSON with the indices of approved results: {"approved": [0, 2, 5]}
 If none are companies, return: {"approved": []}`;
 
     const result = await callClaudeJSON(prompt, triageSchema, {
-      timeout: 30_000,
+      timeout: 90_000,
       model: "haiku",
     });
 

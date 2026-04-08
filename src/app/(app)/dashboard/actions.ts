@@ -59,7 +59,7 @@ export async function getDashboardApprovedCompanies() {
 
   const { data } = await supabase
     .from("prospect_companies")
-    .select("id, name, website, sector, icp_score")
+    .select("id, name, website, sector, icp_score, last_prospected_at")
     .eq("user_id", user.id)
     .eq("status", "approved")
     .order("icp_score", { ascending: false });
@@ -70,5 +70,6 @@ export async function getDashboardApprovedCompanies() {
     website: string | null;
     sector: string | null;
     icp_score: number;
+    last_prospected_at: string | null;
   }[];
 }

@@ -1,0 +1,17 @@
+.git
+.next
+node_modules
+.claude
+.context
+.agents
+.vscode
+.history
+docs
+scripts
+squads
+_opensquad
+supabase
+*.md
+.env*
+.devflow-language
+skills-lock.json

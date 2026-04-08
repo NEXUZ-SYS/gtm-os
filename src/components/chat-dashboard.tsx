@@ -58,6 +58,7 @@ interface ApprovedCompany {
   website: string | null;
   sector: string | null;
   icp_score: number;
+  last_prospected_at: string | null;
 }
 
 interface CompanyProfileData {
@@ -118,8 +119,9 @@ export function ChatDashboard({
 
   // Lead config
   const [leadMethod, setLeadMethod] = useState<"full" | "linkedin_direct">("full");
+  const unprospectedCompanies = approvedCompanies.filter((c) => !c.last_prospected_at);
   const [leadSelectedIds, setLeadSelectedIds] = useState<Set<string>>(
-    new Set(approvedCompanies.map((c) => c.id))
+    new Set((unprospectedCompanies.length > 0 ? unprospectedCompanies : approvedCompanies).map((c) => c.id))
   );
   const [leadRoles, setLeadRoles] = useState<Set<string>>(
     new Set(companyProfile?.default_target_roles ?? [])
@@ -229,60 +231,83 @@ export function ChatDashboard({
     }
   }
 
-  function showLeadSummary(method?: "full" | "linkedin_direct") {
+  function showLeadSummary(method?: "full" | "linkedin_direct", overrideRoles?: string[]) {
     const m = method ?? leadMethod;
-    const roles = Array.from(leadRoles);
+    const roles = overrideRoles ?? Array.from(leadRoles);
     const selectedCount = leadSelectedIds.size;
     const qty = leadQuantity;
     const minScore = leadMinScore;
     const companyIds = Array.from(leadSelectedIds);
     const methodLabel = m === "full" ? "Busca Completa" : "LinkedIn Direto";
 
+    // Count how many selected companies were already prospected
+    const selectedCompanies = approvedCompanies.filter((c) => leadSelectedIds.has(c.id));
+    const prospectedCount = selectedCompanies.filter((c) => c.last_prospected_at).length;
+    const skippedCount = approvedCompanies.filter((c) => c.last_prospected_at && !leadSelectedIds.has(c.id)).length;
+
+    let summaryText = `Vou buscar ${qty} leads via ${methodLabel} em ${selectedCount} empresa${selectedCount > 1 ? "s" : ""} aprovada${selectedCount > 1 ? "s" : ""}.`;
+    if (skippedCount > 0) {
+      summaryText += `\n${skippedCount} empresa${skippedCount > 1 ? "s" : ""} ja prospectada${skippedCount > 1 ? "s" : ""} ${skippedCount > 1 ? "foram excluidas" : "foi excluida"}.`;
+    }
+    if (prospectedCount > 0) {
+      summaryText += `\n⚠ ${prospectedCount} das selecionadas ja ${prospectedCount > 1 ? "foram prospectadas" : "foi prospectada"} anteriormente.`;
+    }
+    summaryText += `\n\nCargos-alvo: ${roles.length > 0 ? roles.join(", ") : "(nenhum definido)"}\nScore minimo: ${minScore}\n\nDeseja iniciar ou ajustar algo?`;
+
+    const actions: QuickAction[] = [
+      { label: "Iniciar", icon: "sparkle", onClick: () => {
+        if (companyIds.length === 0) return;
+        if (roles.length === 0) {
+          setState("editing_roles");
+          addAgentMessage("Voce precisa definir pelo menos um cargo-alvo. Digite os cargos separados por virgula:");
+          return;
+        }
+        addUserMessage("Iniciar Prospeccao");
+        setState("running");
+        setIsRunning(true);
+        setLogEntries([]);
+        setRunType("leads");
+        addAgentMessage("Iniciando prospeccao de leads...");
+        startLeadProspecting(m, qty, companyIds, roles, minScore);
+      }},
+      { label: "Mudar cargos", icon: "pencil", onClick: () => {
+        setState("editing_roles");
+        addAgentMessage("Digite os cargos-alvo separados por virgula:");
+      }},
+      { label: "Mudar empresas", icon: "pencil", onClick: () => {
+        setState("editing_companies");
+        addAgentMessage(`Voce tem ${approvedCompanies.length} empresas aprovadas (${selectedCount} selecionadas). Quer selecionar todas ou escolher especificas?`, {
+          type: "quick_actions",
+          quickActions: [
+            { label: "Todas", icon: "sparkle", onClick: () => {
+              toggleAllCompanies(true);
+              addUserMessage("Todas");
+              showLeadSummary(m);
+            }},
+            { label: "Escolher", icon: "pencil", onClick: () => {
+              addUserMessage("Escolher");
+              addAgentMessage("Digite os nomes das empresas separados por virgula:");
+            }},
+          ],
+        });
+      }},
+      { label: `Quantidade: ${qty}`, icon: "pencil", onClick: () => {
+        setState("editing_quantity");
+        addAgentMessage("Quantos leads deseja buscar? (1-20)");
+      }},
+    ];
+
+    // Show "Incluir todas" only when some companies were auto-excluded
+    if (skippedCount > 0) {
+      actions.push({ label: "Incluir todas", icon: "pencil", onClick: () => {
+        toggleAllCompanies(true);
+        addUserMessage("Incluir todas as empresas");
+        showLeadSummary(m, roles);
+      }});
+    }
+
     setState("configuring_leads");
-    addAgentMessage(
-      `Vou buscar ${qty} leads via ${methodLabel} em ${selectedCount} empresa${selectedCount > 1 ? "s" : ""} aprovada${selectedCount > 1 ? "s" : ""}.\n\nCargos-alvo: ${roles.length > 0 ? roles.join(", ") : "(nenhum definido)"}\nScore minimo: ${minScore}\n\nDeseja iniciar ou ajustar algo?`,
-      {
-        type: "quick_actions",
-        quickActions: [
-          { label: "Iniciar", icon: "sparkle", onClick: () => {
-            // Use captured values to avoid stale closure
-            if (roles.length === 0 || companyIds.length === 0) return;
-            addUserMessage("Iniciar Prospeccao");
-            setState("running");
-            setIsRunning(true);
-            setLogEntries([]);
-            setRunType("leads");
-            addAgentMessage("Iniciando prospeccao de leads...");
-            startLeadProspecting(m, qty, companyIds, roles, minScore);
-          }},
-          { label: "Mudar cargos", icon: "pencil", onClick: () => {
-            setState("editing_roles");
-            addAgentMessage("Digite os cargos-alvo separados por virgula:");
-          }},
-          { label: "Mudar empresas", icon: "pencil", onClick: () => {
-            setState("editing_companies");
-            addAgentMessage(`Voce tem ${approvedCompanies.length} empresas aprovadas (${selectedCount} selecionadas). Quer selecionar todas ou escolher especificas?`, {
-              type: "quick_actions",
-              quickActions: [
-                { label: "Todas", icon: "sparkle", onClick: () => {
-                  toggleAllCompanies(true);
-                  addUserMessage("Todas");
-                  showLeadSummary(m);
-                }},
-                { label: "Escolher", icon: "pencil", onClick: () => {
-                  addUserMessage("Escolher");
-                  addAgentMessage("Digite os nomes das empresas separados por virgula:");
-                }},
-              ],
-            });
-          }},
-          { label: `Quantidade: ${qty}`, icon: "pencil", onClick: () => {
-            setState("editing_quantity");
-            addAgentMessage("Quantos leads deseja buscar? (1-20)");
-          }},
-        ],
-      }
-    );
+    addAgentMessage(summaryText, { type: "quick_actions", quickActions: actions });
   }
 
   function handleFullSearch() {
@@ -707,7 +732,7 @@ export function ChatDashboard({
       const newRoles = text.split(",").map(r => r.trim()).filter(Boolean);
       setLeadRoles(new Set(newRoles));
       addAgentMessage(`Cargos atualizados: ${newRoles.join(", ")}`);
-      showLeadSummary();
+      showLeadSummary(undefined, newRoles);
       return;
     }
     if (state === "editing_companies") {

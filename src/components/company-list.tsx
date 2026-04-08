@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Check, X, ChevronDown, ChevronUp, ExternalLink, LinkedinIcon } from "lucide-react";
+import { Check, X, ChevronDown, ChevronUp, ExternalLink, LinkedinIcon, UserCheck } from "lucide-react";
 import { updateCompanyStatus, bulkUpdateCompanyStatus } from "@/app/(app)/companies/actions";
 import type { ProspectCompany, ProspectCompanyStatus } from "@/lib/types/database";
 
@@ -69,6 +69,12 @@ function CompanyCard({ company }: { company: ProspectCompany }) {
             <Badge className={`text-xs font-semibold ${scoreBadgeClass(company.icp_score)}`}>
               {company.icp_score}
             </Badge>
+            {company.last_prospected_at && (
+              <Badge className="bg-blue-100 text-blue-700 text-xs gap-1">
+                <UserCheck className="h-3 w-3" />
+                Prospectada
+              </Badge>
+            )}
             {statusBadge(company.status)}
           </div>
         </div>

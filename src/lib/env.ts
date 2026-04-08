@@ -15,7 +15,7 @@ export const env = {
   supabaseServiceRoleKey: required("SUPABASE_SERVICE_ROLE_KEY"),
 
   // Encryption
-  encryptionKey: required("LINKEDIN_ENCRYPTION_KEY"),
+  encryptionKey: optional("ENCRYPTION_KEY", process.env.LINKEDIN_ENCRYPTION_KEY ?? ""),
 
   // Firecrawl
   firecrawlUrl: optional("FIRECRAWL_URL", "http://localhost:3002"),

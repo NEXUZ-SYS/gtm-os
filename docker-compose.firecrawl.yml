@@ -1,52 +1,36 @@
-version: "3.9"
-
 services:
+  firecrawl:
+    image: ericwong/firecrawl:1.13.0
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - PORT=3002
+      - HOST=0.0.0.0
+      - REDIS_URL=redis://127.0.0.1:6379
+      - REDIS_RATE_LIMIT_URL=redis://127.0.0.1:6379
+      - PLAYWRIGHT_MICROSERVICE_URL=http://127.0.0.1:3100/scrape
+      - USE_DB_AUTHENTICATION=false
+      - BULL_AUTH_KEY=local-dev-key
+      - NUM_WORKERS_PER_QUEUE=2
+      - FLY_PROCESS_GROUP=all
+    depends_on:
+      - redis
+      - playwright-service
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
-    networks:
-      - firecrawl
+    network_mode: host
+    command: redis-server --port 6379 --maxmemory 128mb --maxmemory-policy noeviction
 
   playwright-service:
-    image: ghcr.io/mendableai/firecrawl-playwright-service:latest
+    image: ericwong/firecrawl-playwright:1.13.0
     restart: unless-stopped
+    network_mode: host
     environment:
-      - PORT=3000
+      - PORT=3100
     deploy:
       resources:
         limits:
           cpus: "2"
           memory: 4G
-    networks:
-      - firecrawl
-
-  api:
-    image: ghcr.io/mendableai/firecrawl:latest
-    restart: unless-stopped
-    ports:
-      - "3002:3002"
-    environment:
-      - PORT=3002
-      - HOST=0.0.0.0
-      - REDIS_URL=redis://redis:6379
-      - PLAYWRIGHT_MICROSERVICE_URL=http://playwright-service:3000/scrape
-      - USE_DB_AUTHENTICATION=false
-      - BULL_AUTH_KEY=local-dev-key
-      - NUM_WORKERS_PER_QUEUE=2
-      - MAX_CPU=0.8
-      - MAX_RAM=0.8
-    depends_on:
-      - redis
-      - playwright-service
-    deploy:
-      resources:
-        limits:
-          cpus: "4"
-          memory: 8G
-    networks:
-      - firecrawl
-
-networks:
-  firecrawl:
-    driver: bridge

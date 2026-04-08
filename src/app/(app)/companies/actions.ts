@@ -13,6 +13,32 @@ export async function updateCompanyStatus(id: string, status: "approved" | "reje
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error("Unauthorized");
 
+  // If rejecting, save to rejected_companies for cross-run dedup
+  if (status === "rejected") {
+    const { data: company } = await supabase
+      .from("prospect_companies")
+      .select("name, sector, size")
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .single();
+
+    if (company) {
+      try {
+        await supabase
+          .from("rejected_companies")
+          .upsert({
+            user_id: user.id,
+            name: company.name,
+            reason: "rejected_by_user",
+            sector: company.sector,
+            employee_estimate: company.size,
+          }, { onConflict: "user_id,name" });
+      } catch {
+        // ignore duplicate errors
+      }
+    }
+  }
+
   const { error } = await supabase
     .from("prospect_companies")
     .update({ status })
@@ -174,7 +200,7 @@ export async function getAllApprovedCompanies() {
 
   const { data } = await supabase
     .from("prospect_companies")
-    .select("id, name, website, sector, icp_score")
+    .select("id, name, website, sector, icp_score, last_prospected_at")
     .eq("user_id", user.id)
     .eq("status", "approved")
     .order("icp_score", { ascending: false });

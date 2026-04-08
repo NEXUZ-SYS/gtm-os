@@ -71,6 +71,19 @@ export async function createLead(
       })
       .eq("id", state.runId);
 
+    // Tag prospect company as prospected (find by name match)
+    const prospectCompany = state.targetCompanies.find(
+      c => c.name.toLowerCase() === company.name.toLowerCase()
+    );
+    if (prospectCompany?.id) {
+      supabase
+        .from("prospect_companies")
+        .update({ last_prospected_at: new Date().toISOString() })
+        .eq("id", prospectCompany.id)
+        .eq("user_id", state.userId)
+        .then(() => {}, () => {});
+    }
+
     log.message = `Lead criado: ${dm.name} - ${dm.role} @ ${company.name} (${letterGrade}, ${total}pts)`;
 
     return {

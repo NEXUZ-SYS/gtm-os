@@ -5,7 +5,7 @@ import { encrypt, decrypt } from "@/lib/encryption";
 import { z } from "zod";
 
 const apiKeySchema = z.object({
-  service: z.literal("serper"),
+  service: z.enum(["serper", "firecrawl"]),
   key: z.string().min(1).max(200),
 });
 

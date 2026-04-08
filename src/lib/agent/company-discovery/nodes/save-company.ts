@@ -91,6 +91,23 @@ export async function saveCompany(
       };
     }
 
+    // Check rejected_companies table
+    const { data: rejectedMatch } = await supabase
+      .from("rejected_companies")
+      .select("id")
+      .eq("user_id", state.userId)
+      .ilike("name", analysis.name.trim())
+      .limit(1)
+      .single();
+
+    if (rejectedMatch) {
+      return {
+        currentUrl: null,
+        currentMarkdown: null,
+        log: [{ ...log, message: `${analysis.name} foi rejeitada anteriormente — pulando` }],
+      };
+    }
+
     const { error } = await supabase.from("prospect_companies").insert({
       user_id: state.userId,
       name: analysis.name,

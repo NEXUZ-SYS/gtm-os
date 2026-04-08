@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { callClaudeJSON } from "./claude-cli";
 import { googleSearch } from "./google-search";
+import { getUserApiKey } from "./user-api-keys";
 
-const FIRECRAWL_URL = process.env.FIRECRAWL_URL ?? "http://localhost:3002";
+const FIRECRAWL_URL = process.env.FIRECRAWL_URL ?? "https://api.firecrawl.dev";
 
 export interface CompanyEnrichment {
   description: string | null;
@@ -44,7 +45,8 @@ export async function enrichCompany(
       if (!url) return null;
     }
 
-    const markdown = await scrapeWithFirecrawl(url);
+    const apiKey = userId ? await getUserApiKey(userId, "firecrawl") : null;
+    const markdown = await scrapeWithFirecrawl(url, apiKey);
     if (!markdown) return null;
 
     const prompt = `Analyze this company website content and extract structured information.
@@ -75,11 +77,15 @@ Extract the following (use null if not found):
   }
 }
 
-async function scrapeWithFirecrawl(url: string): Promise<string | null> {
+async function scrapeWithFirecrawl(url: string, apiKey?: string | null): Promise<string | null> {
   try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const key = apiKey ?? process.env.FIRECRAWL_API_KEY;
+    if (key) headers["Authorization"] = `Bearer ${key}`;
+
     const response = await fetch(`${FIRECRAWL_URL}/v1/scrape`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         url,
         formats: ["markdown"],

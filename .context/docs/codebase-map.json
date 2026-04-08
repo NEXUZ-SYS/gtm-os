@@ -1,0 +1,1178 @@
+{
+  "version": "1.0.0",
+  "generated": "2026-04-07T00:00:00.000Z",
+  "stack": {
+    "primaryLanguage": "typescript",
+    "languages": [
+      "javascript",
+      "typescript",
+      "python"
+    ],
+    "frameworks": [
+      "nextjs"
+    ],
+    "buildTools": [],
+    "testFrameworks": [],
+    "packageManager": "npm",
+    "isMonorepo": false,
+    "hasDocker": true,
+    "hasCI": false,
+    "runtimeEnvironment": "browser"
+  },
+  "structure": {
+    "totalFiles": 165,
+    "rootPath": ".",
+    "topDirectories": [
+      {
+        "name": "docs",
+        "fileCount": 51,
+        "description": "Documentation files"
+      },
+      {
+        "name": "scripts",
+        "fileCount": 1,
+        "description": "Build and utility scripts"
+      },
+      {
+        "name": "src",
+        "fileCount": 102,
+        "description": "Source code root"
+      },
+      {
+        "name": "supabase",
+        "fileCount": 1,
+        "description": "Module directory"
+      }
+    ],
+    "languageDistribution": [
+      {
+        "extension": ".tsx",
+        "count": 55
+      },
+      {
+        "extension": ".md",
+        "count": 53
+      },
+      {
+        "extension": ".ts",
+        "count": 47
+      },
+      {
+        "extension": ".json",
+        "count": 4
+      },
+      {
+        "extension": ".js",
+        "count": 1
+      },
+      {
+        "extension": ".mjs",
+        "count": 1
+      },
+      {
+        "extension": ".yml",
+        "count": 1
+      },
+      {
+        "extension": ".py",
+        "count": 1
+      },
+      {
+        "extension": ".sql",
+        "count": 1
+      },
+      {
+        "extension": ".css",
+        "count": 1
+      }
+    ]
+  },
+  "architecture": {
+    "layers": [
+      {
+        "name": "Config",
+        "description": "Configuration and constants",
+        "directories": [
+          ".",
+          "src/app/(app)/settings",
+          "src/app/(app)/settings/integrations"
+        ],
+        "symbolCount": 16,
+        "dependsOn": [
+          "Components"
+        ]
+      },
+      {
+        "name": "Utils",
+        "description": "Shared utilities and helpers",
+        "directories": [
+          "src/lib",
+          "src/lib/supabase",
+          "src/lib/security",
+          "src/lib/agent",
+          "src/lib/agent/nodes",
+          "src/lib/agent/company-discovery",
+          "src/lib/agent/company-discovery/nodes"
+        ],
+        "symbolCount": 79,
+        "dependsOn": []
+      },
+      {
+        "name": "Models",
+        "description": "Data structures and domain objects",
+        "directories": [
+          "src/lib/validations"
+        ],
+        "symbolCount": 13,
+        "dependsOn": []
+      },
+      {
+        "name": "Repositories",
+        "description": "Data access and persistence",
+        "directories": [
+          "src/lib/types"
+        ],
+        "symbolCount": 12,
+        "dependsOn": []
+      },
+      {
+        "name": "Controllers",
+        "description": "Request handling and routing",
+        "directories": [
+          "src/app/auth/callback",
+          "src/app/api/prospect",
+          "src/app/api/enrich",
+          "src/app/api/linkedin/status",
+          "src/app/api/linkedin/login",
+          "src/app/api/leads/from-linkedin",
+          "src/app/api/companies/discover",
+          "src/app/api/companies/autofill",
+          "src/app/api/chat/parse"
+        ],
+        "symbolCount": 12,
+        "dependsOn": []
+      },
+      {
+        "name": "Components",
+        "description": "UI components and views",
+        "directories": [
+          "src/components",
+          "src/app",
+          "src/components/ui",
+          "src/app/login",
+          "src/app/(app)/settings",
+          "src/app/(app)/runs",
+          "src/app/(app)/prospect",
+          "src/app/(app)/pipeline",
+          "src/app/(app)/dashboard",
+          "src/app/(app)/contacts",
+          "src/app/(app)/companies",
+          "src/app/(app)/settings/integrations"
+        ],
+        "symbolCount": 91,
+        "dependsOn": []
+      }
+    ],
+    "patterns": [],
+    "entryPoints": [
+      "src/lib/supabase/server.ts"
+    ],
+    "mainEntryPoints": [],
+    "moduleExports": [
+      "src/lib/supabase/server.ts"
+    ]
+  },
+  "symbols": {
+    "classes": [
+      {
+        "name": "LinkedInAuthError",
+        "kind": "class",
+        "file": "src/lib/linkedin-playwright.ts",
+        "line": 31,
+        "exported": true
+      },
+      {
+        "name": "LinkedInLimitError",
+        "kind": "class",
+        "file": "src/lib/linkedin-playwright.ts",
+        "line": 38,
+        "exported": true
+      }
+    ],
+    "interfaces": [
+      {
+        "name": "AgentLogEntry",
+        "kind": "interface",
+        "file": "src/lib/types/database.ts",
+        "line": 58,
+        "exported": true
+      },
+      {
+        "name": "AgentRun",
+        "kind": "interface",
+        "file": "src/lib/types/database.ts",
+        "line": 44,
+        "exported": true
+      },
+      {
+        "name": "BadgeProps",
+        "kind": "interface",
+        "file": "src/components/ui/badge.tsx",
+        "line": 26,
+        "exported": true
+      },
+      {
+        "name": "ButtonProps",
+        "kind": "interface",
+        "file": "src/components/ui/button.tsx",
+        "line": 36,
+        "exported": true
+      },
+      {
+        "name": "Company",
+        "kind": "interface",
+        "file": "src/lib/types/database.ts",
+        "line": 6,
+        "exported": true
+      },
+      {
+        "name": "CompanyEnrichment",
+        "kind": "interface",
+        "file": "src/lib/firecrawl-enrich.ts",
+        "line": 7,
+        "exported": true
+      },
+      {
+        "name": "CompanyProfile",
+        "kind": "interface",
+        "file": "src/lib/types/database.ts",
+        "line": 76,
+        "exported": true
+      },
+      {
+        "name": "Lead",
+        "kind": "interface",
+        "file": "src/lib/types/database.ts",
+        "line": 20,
+        "exported": true
+      },
+      {
+        "name": "LinkedInCredentials",
+        "kind": "interface",
+        "file": "src/lib/types/database.ts",
+        "line": 65,
+        "exported": true
+      },
+      {
+        "name": "LinkedInProfileData",
+        "kind": "interface",
+        "file": "src/lib/linkedin-playwright.ts",
+        "line": 10,
+        "exported": true
+      },
+      {
+        "name": "LinkedInSearchResult",
+        "kind": "interface",
+        "file": "src/lib/linkedin-playwright.ts",
+        "line": 24,
+        "exported": true
+      },
+      {
+        "name": "ProspectCompany",
+        "kind": "interface",
+        "file": "src/lib/types/database.ts",
+        "line": 90,
+        "exported": true
+      },
+      {
+        "name": "AddCompanyModalProps",
+        "kind": "interface",
+        "file": "src/components/add-company-modal.tsx",
+        "line": 12,
+        "exported": false
+      },
+      {
+        "name": "AddLeadModalProps",
+        "kind": "interface",
+        "file": "src/components/add-lead-modal.tsx",
+        "line": 13,
+        "exported": false
+      },
+      {
+        "name": "AgentFeedProps",
+        "kind": "interface",
+        "file": "src/components/agent-feed.tsx",
+        "line": 17,
+        "exported": false
+      },
+      {
+        "name": "ApprovedCompany",
+        "kind": "interface",
+        "file": "src/components/prospect-form.tsx",
+        "line": 21,
+        "exported": false
+      },
+      {
+        "name": "AppShellProps",
+        "kind": "interface",
+        "file": "src/components/app-shell.tsx",
+        "line": 10,
+        "exported": false
+      },
+      {
+        "name": "CompaniesClientProps",
+        "kind": "interface",
+        "file": "src/app/(app)/companies/client.tsx",
+        "line": 11,
+        "exported": false
+      },
+      {
+        "name": "CompanyAnalysis",
+        "kind": "interface",
+        "file": "src/lib/agent/company-discovery/nodes/save-company.ts",
+        "line": 4,
+        "exported": false
+      },
+      {
+        "name": "CompanyDiscoveryFormProps",
+        "kind": "interface",
+        "file": "src/components/company-discovery-form.tsx",
+        "line": 13,
+        "exported": false
+      },
+      {
+        "name": "CompanyListProps",
+        "kind": "interface",
+        "file": "src/components/company-list.tsx",
+        "line": 13,
+        "exported": false
+      },
+      {
+        "name": "ConfirmModalProps",
+        "kind": "interface",
+        "file": "src/components/confirm-modal.tsx",
+        "line": 13,
+        "exported": false
+      },
+      {
+        "name": "ContactsTableProps",
+        "kind": "interface",
+        "file": "src/components/contacts-table.tsx",
+        "line": 22,
+        "exported": false
+      },
+      {
+        "name": "DashboardContentProps",
+        "kind": "interface",
+        "file": "src/components/dashboard-content.tsx",
+        "line": 13,
+        "exported": false
+      },
+      {
+        "name": "EditLeadModalProps",
+        "kind": "interface",
+        "file": "src/components/edit-lead-modal.tsx",
+        "line": 14,
+        "exported": false
+      },
+      {
+        "name": "GoogleSearchResult",
+        "kind": "interface",
+        "file": "src/lib/google-search.ts",
+        "line": 4,
+        "exported": false
+      },
+      {
+        "name": "ImportCompaniesModalProps",
+        "kind": "interface",
+        "file": "src/components/import-companies-modal.tsx",
+        "line": 15,
+        "exported": false
+      },
+      {
+        "name": "LeadCardProps",
+        "kind": "interface",
+        "file": "src/components/lead-card.tsx",
+        "line": 25,
+        "exported": false
+      },
+      {
+        "name": "LeadDetailModalProps",
+        "kind": "interface",
+        "file": "src/components/lead-detail-modal.tsx",
+        "line": 23,
+        "exported": false
+      },
+      {
+        "name": "LeadResult",
+        "kind": "interface",
+        "file": "src/components/linkedin-leads-modal.tsx",
+        "line": 22,
+        "exported": false
+      }
+    ],
+    "functions": [
+      {
+        "name": "AddCompanyModal",
+        "kind": "function",
+        "file": "src/components/add-company-modal.tsx",
+        "line": 17,
+        "exported": true
+      },
+      {
+        "name": "addCompanyType",
+        "kind": "function",
+        "file": "src/app/(app)/settings/actions.ts",
+        "line": 103,
+        "exported": true
+      },
+      {
+        "name": "AddLeadModal",
+        "kind": "function",
+        "file": "src/components/add-lead-modal.tsx",
+        "line": 18,
+        "exported": true
+      },
+      {
+        "name": "addRegion",
+        "kind": "function",
+        "file": "src/app/(app)/settings/actions.ts",
+        "line": 164,
+        "exported": true
+      },
+      {
+        "name": "addTargetRole",
+        "kind": "function",
+        "file": "src/app/(app)/settings/actions.ts",
+        "line": 160,
+        "exported": true
+      },
+      {
+        "name": "analyzeCompany",
+        "kind": "function",
+        "file": "src/lib/agent/company-discovery/nodes/analyze-company.ts",
+        "line": 32,
+        "exported": true
+      },
+      {
+        "name": "AppLayout",
+        "kind": "function",
+        "file": "src/app/(app)/layout.tsx",
+        "line": 5,
+        "exported": true
+      },
+      {
+        "name": "buildCompanyDiscoveryGraph",
+        "kind": "function",
+        "file": "src/lib/agent/company-discovery/graph.ts",
+        "line": 75,
+        "exported": true
+      },
+      {
+        "name": "buildProspectingGraph",
+        "kind": "function",
+        "file": "src/lib/agent/graph.ts",
+        "line": 68,
+        "exported": true
+      },
+      {
+        "name": "buildQueries",
+        "kind": "function",
+        "file": "src/lib/agent/company-discovery/nodes/build-queries.ts",
+        "line": 9,
+        "exported": true
+      },
+      {
+        "name": "bulkUpdateCompanyStatus",
+        "kind": "function",
+        "file": "src/app/(app)/companies/actions.ts",
+        "line": 26,
+        "exported": true
+      },
+      {
+        "name": "callClaude",
+        "kind": "function",
+        "file": "src/lib/claude-cli.ts",
+        "line": 21,
+        "exported": true
+      },
+      {
+        "name": "callClaudeJSON",
+        "kind": "function",
+        "file": "src/lib/claude-cli.ts",
+        "line": 138,
+        "exported": true
+      },
+      {
+        "name": "check_for_challenge",
+        "kind": "function",
+        "file": "scripts/linkedin-login.py",
+        "line": 99,
+        "exported": true
+      },
+      {
+        "name": "checkRateLimit",
+        "kind": "function",
+        "file": "src/lib/security/rate-limit.ts",
+        "line": 6,
+        "exported": true
+      },
+      {
+        "name": "closeBrowser",
+        "kind": "function",
+        "file": "src/lib/linkedin-playwright.ts",
+        "line": 87,
+        "exported": true
+      },
+      {
+        "name": "cn",
+        "kind": "function",
+        "file": "src/lib/utils.ts",
+        "line": 4,
+        "exported": true
+      },
+      {
+        "name": "CompaniesClient",
+        "kind": "function",
+        "file": "src/app/(app)/companies/client.tsx",
+        "line": 15,
+        "exported": true
+      },
+      {
+        "name": "ConfirmModal",
+        "kind": "function",
+        "file": "src/components/confirm-modal.tsx",
+        "line": 23,
+        "exported": true
+      },
+      {
+        "name": "createClient",
+        "kind": "function",
+        "file": "src/lib/supabase/server.ts",
+        "line": 4,
+        "exported": true
+      },
+      {
+        "name": "createClient",
+        "kind": "function",
+        "file": "src/lib/supabase/client.ts",
+        "line": 3,
+        "exported": true
+      },
+      {
+        "name": "createCompany",
+        "kind": "function",
+        "file": "src/app/(app)/companies/actions.ts",
+        "line": 66,
+        "exported": true
+      },
+      {
+        "name": "createLead",
+        "kind": "function",
+        "file": "src/lib/agent/nodes/create-lead.ts",
+        "line": 4,
+        "exported": true
+      },
+      {
+        "name": "createLead",
+        "kind": "function",
+        "file": "src/app/(app)/contacts/actions.ts",
+        "line": 7,
+        "exported": true
+      },
+      {
+        "name": "DashboardPage",
+        "kind": "function",
+        "file": "src/app/(app)/dashboard/page.tsx",
+        "line": 9,
+        "exported": true
+      },
+      {
+        "name": "decrypt",
+        "kind": "function",
+        "file": "src/lib/encryption.ts",
+        "line": 25,
+        "exported": true
+      },
+      {
+        "name": "deleteApiKey",
+        "kind": "function",
+        "file": "src/app/(app)/settings/integrations/actions.ts",
+        "line": 38,
+        "exported": true
+      },
+      {
+        "name": "deleteLead",
+        "kind": "function",
+        "file": "src/app/(app)/contacts/actions.ts",
+        "line": 102,
+        "exported": true
+      },
+      {
+        "name": "deleteProspectCompany",
+        "kind": "function",
+        "file": "src/app/(app)/companies/actions.ts",
+        "line": 51,
+        "exported": true
+      },
+      {
+        "name": "EditLeadModal",
+        "kind": "function",
+        "file": "src/components/edit-lead-modal.tsx",
+        "line": 20,
+        "exported": true
+      }
+    ],
+    "types": [
+      {
+        "name": "AgentStateType",
+        "kind": "type",
+        "file": "src/lib/agent/state.ts",
+        "line": 103,
+        "exported": true
+      },
+      {
+        "name": "CompanyDiscoveryRequestInput",
+        "kind": "type",
+        "file": "src/lib/validations/schemas.ts",
+        "line": 113,
+        "exported": true
+      },
+      {
+        "name": "CompanyDiscoveryStateType",
+        "kind": "type",
+        "file": "src/lib/agent/company-discovery/state.ts",
+        "line": 75,
+        "exported": true
+      },
+      {
+        "name": "CompanyProfileInput",
+        "kind": "type",
+        "file": "src/lib/validations/schemas.ts",
+        "line": 111,
+        "exported": true
+      },
+      {
+        "name": "CompanySize",
+        "kind": "type",
+        "file": "src/lib/types/database.ts",
+        "line": 3,
+        "exported": true
+      },
+      {
+        "name": "CreateLeadInput",
+        "kind": "type",
+        "file": "src/lib/validations/schemas.ts",
+        "line": 119,
+        "exported": true
+      },
+      {
+        "name": "CreateProspectCompanyInput",
+        "kind": "type",
+        "file": "src/lib/validations/schemas.ts",
+        "line": 121,
+        "exported": true
+      },
+      {
+        "name": "EnrichLeadInput",
+        "kind": "type",
+        "file": "src/lib/validations/schemas.ts",
+        "line": 112,
+        "exported": true
+      },
+      {
+        "name": "ImportProspectCompaniesInput",
+        "kind": "type",
+        "file": "src/lib/validations/schemas.ts",
+        "line": 122,
+        "exported": true
+      },
+      {
+        "name": "LinkedInCredentialsInput",
+        "kind": "type",
+        "file": "src/lib/validations/schemas.ts",
+        "line": 118,
+        "exported": true
+      },
+      {
+        "name": "LinkedinLeadRequestInput",
+        "kind": "type",
+        "file": "src/lib/validations/schemas.ts",
+        "line": 123,
+        "exported": true
+      },
+      {
+        "name": "ProspectCompanyStatus",
+        "kind": "type",
+        "file": "src/lib/types/database.ts",
+        "line": 88,
+        "exported": true
+      },
+      {
+        "name": "ProspectRequestInput",
+        "kind": "type",
+        "file": "src/lib/validations/schemas.ts",
+        "line": 117,
+        "exported": true
+      },
+      {
+        "name": "RunStatus",
+        "kind": "type",
+        "file": "src/lib/types/database.ts",
+        "line": 4,
+        "exported": true
+      },
+      {
+        "name": "SaveLinkedinLeadsInput",
+        "kind": "type",
+        "file": "src/lib/validations/schemas.ts",
+        "line": 124,
+        "exported": true
+      },
+      {
+        "name": "Score",
+        "kind": "type",
+        "file": "src/lib/types/database.ts",
+        "line": 2,
+        "exported": true
+      },
+      {
+        "name": "Stage",
+        "kind": "type",
+        "file": "src/lib/types/database.ts",
+        "line": 1,
+        "exported": true
+      },
+      {
+        "name": "UpdateLeadInput",
+        "kind": "type",
+        "file": "src/lib/validations/schemas.ts",
+        "line": 120,
+        "exported": true
+      },
+      {
+        "name": "UpdateLeadStageInput",
+        "kind": "type",
+        "file": "src/lib/validations/schemas.ts",
+        "line": 116,
+        "exported": true
+      },
+      {
+        "name": "UpdateProspectCompanyInput",
+        "kind": "type",
+        "file": "src/lib/validations/schemas.ts",
+        "line": 114,
+        "exported": true
+      },
+      {
+        "name": "Action",
+        "kind": "type",
+        "file": "src/hooks/use-toast.ts",
+        "line": 37,
+        "exported": false
+      },
+      {
+        "name": "ActionType",
+        "kind": "type",
+        "file": "src/hooks/use-toast.ts",
+        "line": 35,
+        "exported": false
+      },
+      {
+        "name": "FieldKey",
+        "kind": "type",
+        "file": "src/components/import-companies-modal.tsx",
+        "line": 31,
+        "exported": false
+      },
+      {
+        "name": "SortOption",
+        "kind": "type",
+        "file": "src/components/contacts-table.tsx",
+        "line": 27,
+        "exported": false
+      },
+      {
+        "name": "Step",
+        "kind": "type",
+        "file": "src/components/import-companies-modal.tsx",
+        "line": 20,
+        "exported": false
+      },
+      {
+        "name": "Toast",
+        "kind": "type",
+        "file": "src/hooks/use-toast.ts",
+        "line": 143,
+        "exported": false
+      },
+      {
+        "name": "ToasterToast",
+        "kind": "type",
+        "file": "src/hooks/use-toast.ts",
+        "line": 14,
+        "exported": false
+      },
+      {
+        "name": "ViewMode",
+        "kind": "type",
+        "file": "src/components/contacts-table.tsx",
+        "line": 26,
+        "exported": false
+      }
+    ],
+    "enums": []
+  },
+  "publicAPI": [
+    {
+      "name": "AddCompanyModal",
+      "kind": "function",
+      "file": "src/components/add-company-modal.tsx",
+      "line": 17,
+      "exported": true
+    },
+    {
+      "name": "addCompanyType",
+      "kind": "function",
+      "file": "src/app/(app)/settings/actions.ts",
+      "line": 103,
+      "exported": true
+    },
+    {
+      "name": "AddLeadModal",
+      "kind": "function",
+      "file": "src/components/add-lead-modal.tsx",
+      "line": 18,
+      "exported": true
+    },
+    {
+      "name": "addRegion",
+      "kind": "function",
+      "file": "src/app/(app)/settings/actions.ts",
+      "line": 164,
+      "exported": true
+    },
+    {
+      "name": "addTargetRole",
+      "kind": "function",
+      "file": "src/app/(app)/settings/actions.ts",
+      "line": 160,
+      "exported": true
+    },
+    {
+      "name": "AgentLogEntry",
+      "kind": "interface",
+      "file": "src/lib/types/database.ts",
+      "line": 58,
+      "exported": true
+    },
+    {
+      "name": "AgentRun",
+      "kind": "interface",
+      "file": "src/lib/types/database.ts",
+      "line": 44,
+      "exported": true
+    },
+    {
+      "name": "AgentStateType",
+      "kind": "type",
+      "file": "src/lib/agent/state.ts",
+      "line": 103,
+      "exported": true
+    },
+    {
+      "name": "analyzeCompany",
+      "kind": "function",
+      "file": "src/lib/agent/company-discovery/nodes/analyze-company.ts",
+      "line": 32,
+      "exported": true
+    },
+    {
+      "name": "AppLayout",
+      "kind": "function",
+      "file": "src/app/(app)/layout.tsx",
+      "line": 5,
+      "exported": true
+    },
+    {
+      "name": "BadgeProps",
+      "kind": "interface",
+      "file": "src/components/ui/badge.tsx",
+      "line": 26,
+      "exported": true
+    },
+    {
+      "name": "buildCompanyDiscoveryGraph",
+      "kind": "function",
+      "file": "src/lib/agent/company-discovery/graph.ts",
+      "line": 75,
+      "exported": true
+    },
+    {
+      "name": "buildProspectingGraph",
+      "kind": "function",
+      "file": "src/lib/agent/graph.ts",
+      "line": 68,
+      "exported": true
+    },
+    {
+      "name": "buildQueries",
+      "kind": "function",
+      "file": "src/lib/agent/company-discovery/nodes/build-queries.ts",
+      "line": 9,
+      "exported": true
+    },
+    {
+      "name": "bulkUpdateCompanyStatus",
+      "kind": "function",
+      "file": "src/app/(app)/companies/actions.ts",
+      "line": 26,
+      "exported": true
+    },
+    {
+      "name": "ButtonProps",
+      "kind": "interface",
+      "file": "src/components/ui/button.tsx",
+      "line": 36,
+      "exported": true
+    },
+    {
+      "name": "callClaude",
+      "kind": "function",
+      "file": "src/lib/claude-cli.ts",
+      "line": 21,
+      "exported": true
+    },
+    {
+      "name": "callClaudeJSON",
+      "kind": "function",
+      "file": "src/lib/claude-cli.ts",
+      "line": 138,
+      "exported": true
+    },
+    {
+      "name": "check_for_challenge",
+      "kind": "function",
+      "file": "scripts/linkedin-login.py",
+      "line": 99,
+      "exported": true
+    },
+    {
+      "name": "checkRateLimit",
+      "kind": "function",
+      "file": "src/lib/security/rate-limit.ts",
+      "line": 6,
+      "exported": true
+    },
+    {
+      "name": "closeBrowser",
+      "kind": "function",
+      "file": "src/lib/linkedin-playwright.ts",
+      "line": 87,
+      "exported": true
+    },
+    {
+      "name": "cn",
+      "kind": "function",
+      "file": "src/lib/utils.ts",
+      "line": 4,
+      "exported": true
+    },
+    {
+      "name": "CompaniesClient",
+      "kind": "function",
+      "file": "src/app/(app)/companies/client.tsx",
+      "line": 15,
+      "exported": true
+    },
+    {
+      "name": "Company",
+      "kind": "interface",
+      "file": "src/lib/types/database.ts",
+      "line": 6,
+      "exported": true
+    },
+    {
+      "name": "CompanyDiscoveryRequestInput",
+      "kind": "type",
+      "file": "src/lib/validations/schemas.ts",
+      "line": 113,
+      "exported": true
+    },
+    {
+      "name": "CompanyDiscoveryStateType",
+      "kind": "type",
+      "file": "src/lib/agent/company-discovery/state.ts",
+      "line": 75,
+      "exported": true
+    },
+    {
+      "name": "CompanyEnrichment",
+      "kind": "interface",
+      "file": "src/lib/firecrawl-enrich.ts",
+      "line": 7,
+      "exported": true
+    },
+    {
+      "name": "CompanyProfile",
+      "kind": "interface",
+      "file": "src/lib/types/database.ts",
+      "line": 76,
+      "exported": true
+    },
+    {
+      "name": "CompanyProfileInput",
+      "kind": "type",
+      "file": "src/lib/validations/schemas.ts",
+      "line": 111,
+      "exported": true
+    },
+    {
+      "name": "CompanySize",
+      "kind": "type",
+      "file": "src/lib/types/database.ts",
+      "line": 3,
+      "exported": true
+    }
+  ],
+  "dependencies": {
+    "mostImported": [
+      {
+        "file": "src/lib/agent/state.ts",
+        "importedBy": 7
+      },
+      {
+        "file": "src/lib/agent/company-discovery/state.ts",
+        "importedBy": 7
+      },
+      {
+        "file": "src/app/(app)/settings/integrations/actions.ts",
+        "importedBy": 2
+      },
+      {
+        "file": "src/lib/claude-cli.ts",
+        "importedBy": 1,
+        "description": "Shared library code"
+      },
+      {
+        "file": "src/lib/google-search.ts",
+        "importedBy": 1,
+        "description": "Shared library code"
+      },
+      {
+        "file": "src/lib/agent/nodes/find-lead.ts",
+        "importedBy": 1
+      },
+      {
+        "file": "src/lib/agent/nodes/validate-profile.ts",
+        "importedBy": 1
+      },
+      {
+        "file": "src/lib/agent/nodes/score-and-enrich.ts",
+        "importedBy": 1
+      },
+      {
+        "file": "src/lib/agent/nodes/create-lead.ts",
+        "importedBy": 1
+      },
+      {
+        "file": "src/lib/agent/company-discovery/nodes/build-queries.ts",
+        "importedBy": 1
+      },
+      {
+        "file": "src/lib/agent/company-discovery/nodes/search-companies.ts",
+        "importedBy": 1
+      },
+      {
+        "file": "src/lib/agent/company-discovery/nodes/scrape-company.ts",
+        "importedBy": 1
+      },
+      {
+        "file": "src/lib/agent/company-discovery/nodes/analyze-company.ts",
+        "importedBy": 1
+      },
+      {
+        "file": "src/lib/agent/company-discovery/nodes/save-company.ts",
+        "importedBy": 1
+      },
+      {
+        "file": "src/lib/agent/company-discovery/nodes/triage-snippets.ts",
+        "importedBy": 1
+      },
+      {
+        "file": "src/app/globals.css",
+        "importedBy": 1,
+        "description": "Application entry (Next.js app router)"
+      },
+      {
+        "file": "src/app/(app)/settings/actions.ts",
+        "importedBy": 1
+      },
+      {
+        "file": "src/app/(app)/prospect/client.tsx",
+        "importedBy": 1
+      },
+      {
+        "file": "src/app/(app)/dashboard/actions.ts",
+        "importedBy": 1
+      },
+      {
+        "file": "src/app/(app)/companies/client.tsx",
+        "importedBy": 1
+      }
+    ]
+  },
+  "stats": {
+    "totalSymbols": 263,
+    "exportedSymbols": 130,
+    "analysisTimeMs": 459
+  },
+  "keyFiles": [
+    {
+      "path": "src/lib/supabase/server.ts",
+      "description": "Entry point",
+      "category": "entrypoint"
+    },
+    {
+      "path": "next.config.mjs",
+      "description": "Tool configuration",
+      "category": "config"
+    },
+    {
+      "path": "package.json",
+      "description": "Package manifest",
+      "category": "config"
+    },
+    {
+      "path": "postcss.config.js",
+      "description": "Tool configuration",
+      "category": "config"
+    },
+    {
+      "path": "tailwind.config.ts",
+      "description": "Tool configuration",
+      "category": "config"
+    },
+    {
+      "path": "tsconfig.json",
+      "description": "TypeScript configuration",
+      "category": "config"
+    },
+    {
+      "path": "src/lib/utils.ts",
+      "description": "Utility functions",
+      "category": "util"
+    }
+  ],
+  "navigation": {
+    "tests": "src/**/*.test.ts",
+    "config": [
+      "package.json",
+      "tsconfig.json"
+    ],
+    "types": [],
+    "mainLogic": [
+      "src/lib"
+    ]
+  }
+}

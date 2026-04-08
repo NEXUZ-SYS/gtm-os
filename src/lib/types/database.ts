@@ -106,5 +106,7 @@ export interface ProspectCompany {
   company_markdown: string | null;
   status: ProspectCompanyStatus;
   source: string;
+  last_prospected_at: string | null;
+  leads_generated: number;
   created_at: string;
 }
