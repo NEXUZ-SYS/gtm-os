@@ -140,23 +140,32 @@ export async function callClaudeJSON<T>(
   schema: ZodSchema<T>,
   options?: { timeout?: number; model?: string }
 ): Promise<T> {
-  const fullPrompt = `${prompt}\n\nIMPORTANT: Respond ONLY with valid JSON. No markdown, no code fences, no explanation.`;
+  const basePrompt = `${prompt}\n\nIMPORTANT: Respond ONLY with valid JSON. No markdown, no code fences, no explanation. Inside JSON string values, escape newlines as \\n and quotes as \\".`;
+
+  let lastError: Error | null = null;
+  let lastRaw = "";
 
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await callClaude(fullPrompt, options);
+    const fullPrompt =
+      attempt === 0
+        ? basePrompt
+        : `${basePrompt}\n\nYour previous response failed validation with: ${lastError?.message}\nReturn ONLY corrected, valid JSON matching the requested shape.`;
 
-    const jsonStr = extractJSON(raw);
+    lastRaw = await callClaude(fullPrompt, options);
+    const jsonStr = extractJSON(lastRaw);
 
     try {
       const parsed = JSON.parse(jsonStr);
       return schema.parse(parsed);
-    } catch {
+    } catch (err) {
+      lastError = err as Error;
       if (attempt === 1) {
+        const kind =
+          lastError instanceof SyntaxError ? "JSON syntax" : "schema validation";
         throw new Error(
-          `Claude CLI JSON parse failed after 2 attempts. Raw: ${raw.slice(0, 500)}`
+          `Claude CLI ${kind} error after 2 attempts: ${lastError.message}. Raw (first 1500 chars): ${lastRaw.slice(0, 1500)}`
         );
       }
-      continue;
     }
   }
 
