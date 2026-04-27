@@ -275,6 +275,7 @@ Migrations in `supabase/migrations/` (18 total):
 - `docs/plans/2026-03-25-company-people-search-implementation.md` — Company people page search implementation plan (5 tasks)
 - `docs/plans/2026-03-25-company-linkedin-url-design.md` — Extract company LinkedIn URL during scraping
 - `docs/plans/2026-03-25-company-linkedin-url-implementation.md` — Company LinkedIn URL implementation plan (6 tasks)
+- `docs/plans/2026-04-27-user-account-settings-design.md` — User account settings design (profile, email change, password change, password recovery)
 
 ### Core
 - `src/lib/agent/graph.ts` — LangGraph pipeline assembly
