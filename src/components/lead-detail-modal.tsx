@@ -57,8 +57,8 @@ export function LeadDetailModal({ lead, onClose }: LeadDetailModalProps) {
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
+      <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col gap-0 p-0">
+        <DialogHeader className="flex-shrink-0 px-6 pt-6 pb-4 border-b border-slate-100">
           <DialogTitle className="flex items-center gap-3">
             {lead.name}
             {lead.score && (
@@ -71,7 +71,7 @@ export function LeadDetailModal({ lead, onClose }: LeadDetailModalProps) {
             )}
           </DialogTitle>
         </DialogHeader>
-        <div className="space-y-4">
+        <div className="space-y-4 overflow-y-auto px-6 py-4">
           <div>
             <p className="text-sm text-slate-500">{lead.role} — {lead.company?.name}</p>
             {lead.linkedin_url && (
