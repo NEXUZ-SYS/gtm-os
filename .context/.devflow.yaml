@@ -8,3 +8,6 @@ git:
   prCli: gh
   branchProtection: true
   autoFinish: true
+
+mempalace:
+  enabled: true

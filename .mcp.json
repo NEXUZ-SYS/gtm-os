@@ -1,5 +1,9 @@
 {
   "mcpServers": {
+    "mempalace": {
+      "command": "python",
+      "args": ["-m", "mempalace.mcp_server"]
+    },
     "dotcontext": {
       "command": "npx",
       "args": [
