@@ -13,16 +13,16 @@ export async function updateCompanyStatus(id: string, status: "approved" | "reje
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error("Unauthorized");
 
-  // If rejecting, save to rejected_companies for cross-run dedup
-  if (status === "rejected") {
-    const { data: company } = await supabase
-      .from("prospect_companies")
-      .select("name, sector, size")
-      .eq("id", id)
-      .eq("user_id", user.id)
-      .single();
+  // Sync rejected_companies for cross-run dedup
+  const { data: company } = await supabase
+    .from("prospect_companies")
+    .select("name, sector, size")
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .single();
 
-    if (company) {
+  if (company) {
+    if (status === "rejected") {
       try {
         await supabase
           .from("rejected_companies")
@@ -36,6 +36,12 @@ export async function updateCompanyStatus(id: string, status: "approved" | "reje
       } catch {
         // ignore duplicate errors
       }
+    } else {
+      await supabase
+        .from("rejected_companies")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("name", company.name);
     }
   }
 

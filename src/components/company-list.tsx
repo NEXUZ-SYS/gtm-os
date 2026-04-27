@@ -178,6 +178,30 @@ function CompanyCard({ company }: { company: ProspectCompany }) {
               </Button>
             </div>
           )}
+          {company.status === "approved" && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={loading}
+              onClick={() => handleStatusChange("rejected")}
+              className="border-red-300 text-red-700 hover:bg-red-50"
+            >
+              <X className="h-4 w-4 mr-1" />
+              Rejeitar
+            </Button>
+          )}
+          {company.status === "rejected" && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={loading}
+              onClick={() => handleStatusChange("approved")}
+              className="border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+            >
+              <Check className="h-4 w-4 mr-1" />
+              Aprovar
+            </Button>
+          )}
         </div>
       </CardContent>
     </Card>
