@@ -11,3 +11,4 @@ git:
 
 mempalace:
   enabled: true
+  budget: 1000
