@@ -39,3 +39,8 @@ next-env.d.ts
 
 # misc
 claude-code-proxy/
+.history/
+
+# dotcontext local caches
+.context/cache/
+.context/harness/
