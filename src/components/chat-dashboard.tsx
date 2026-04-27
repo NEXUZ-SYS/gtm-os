@@ -116,6 +116,9 @@ export function ChatDashboard({
   const [cdSizes, setCdSizes] = useState<string[]>([]);
   const [cdKeywords, setCdKeywords] = useState("");
   const [cdQuantity, setCdQuantity] = useState(5);
+  // Mirror ref so callbacks captured in stale chat-message closures still read the latest value
+  const cdQuantityRef = useRef(cdQuantity);
+  useEffect(() => { cdQuantityRef.current = cdQuantity; }, [cdQuantity]);
 
   // Lead config
   const [leadMethod, setLeadMethod] = useState<"full" | "linkedin_direct">("full");
@@ -358,7 +361,7 @@ export function ChatDashboard({
                     setLogEntries([]);
                     setRunType("companies");
                     addAgentMessage("Iniciando busca de empresas...");
-                    startCompanyDiscovery(sector, region, qty);
+                    startCompanyDiscovery(sector, region, cdQuantityRef.current);
                   }},
                   { label: `Quantidade: ${qty}`, icon: "pencil", onClick: () => {
                     addAgentMessage("Quantas empresas deseja buscar? (1-20)");
@@ -386,7 +389,7 @@ export function ChatDashboard({
     setState("confirming");
     setRunType("companies");
     addAgentMessage(
-      `Buscar ${cdQuantity} empresas no setor "${cdSector}" em "${cdRegion}"${
+      `Buscar ${cdQuantityRef.current} empresas no setor "${cdSector}" em "${cdRegion}"${
         cdKeywords ? `, keywords: ${cdKeywords}` : ""
       }`,
       {
@@ -532,7 +535,7 @@ export function ChatDashboard({
     setLogEntries([]);
     setRunType("companies");
     addAgentMessage("Iniciando busca de empresas...");
-    startCompanyDiscovery(cdSector, cdRegion, cdQuantity);
+    startCompanyDiscovery(cdSector, cdRegion, cdQuantityRef.current);
   }
 
   async function startLeadProspecting(
@@ -650,7 +653,7 @@ export function ChatDashboard({
                       setLogEntries([]);
                       setRunType("companies");
                       addAgentMessage("Iniciando busca de empresas...");
-                      startCompanyDiscovery(sector, region, qty);
+                      startCompanyDiscovery(sector, region, cdQuantityRef.current);
                     }},
                     { label: `Quantidade: ${qty}`, icon: "pencil", onClick: () => {
                       addAgentMessage("Quantas empresas deseja buscar? (1-20)");
@@ -692,7 +695,7 @@ export function ChatDashboard({
               setLogEntries([]);
               setRunType("companies");
               addAgentMessage("Iniciando busca de empresas...");
-              startCompanyDiscovery(sector, region, qty);
+              startCompanyDiscovery(sector, region, cdQuantityRef.current);
             }},
             { label: `Quantidade: ${qty}`, icon: "pencil", onClick: () => {
               addAgentMessage("Quantas empresas deseja buscar? (1-20)");
