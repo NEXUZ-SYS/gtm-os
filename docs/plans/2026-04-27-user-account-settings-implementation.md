@@ -620,14 +620,24 @@ git commit -m "docs: register user account settings implementation"
 
 ---
 
-## Launch prerequisites (R.1 finding M2)
+## Launch prerequisites (R.1 finding M2 + V.3 WARN #2)
 
 Before merging to `main`, the project owner must enable the following in the Supabase dashboard:
 
 - **Auth → Email → Secure email change.** Requires the user to confirm from BOTH the old and new addresses before the change takes effect. This is the compensating control for not requiring reauth-with-current-password — without it, a stolen session token can be used to lock the legitimate owner out by changing their recovery email.
+- **Auth → Password → Sign out other sessions on password change.** When a password is changed, all other refresh tokens for the user are revoked. Without this, a stolen refresh token survives a password change and the attacker remains authenticated.
 - (Optional, recommended) **Auth → Password → HaveIBeenPwned breach-list check.** Free, server-side. Blocks known-leaked passwords without UX impact.
 
-Document the dashboard state in the PR description (screenshot or note: "Secure email change: ENABLED").
+Document the dashboard state in the PR description (screenshot or note: "Secure email change: ENABLED, Sign out other sessions: ENABLED").
+
+## Known follow-ups (post-merge)
+
+Tracked from V phase reviews — not blocking this PR but worth opening separate issues:
+
+- **V.3 WARN #5 — `/auth/reset-password` recovery-only enforcement.** A logged-in non-recovery session reaching `/auth/reset-password` is treated the same as a recovery session. Properly differentiating requires either implicit-flow hash tokens (incompatible with current PKCE callback) or a server-issued recovery marker cookie. Mirrors the existing "trust session" choice on `/settings/account` Senha card. Comment is in `src/app/auth/reset-password/page.tsx`.
+- **V.4 F2 — Server actions rate limiting.** `updateProfile`, `updateEmail`, `updatePassword` skip `checkRateLimit(user.id)`. Supabase Auth handles `updateUser` server-side, but `updateProfile` writes Postgres directly. Add rate limit after `requireUser()` call. Risk is low (RLS-scoped, length-limited).
+- **V.4 F3 — `updatePassword` re-throws raw Supabase error.** Asymmetric with `updateEmail` hardening. Mirror the `console.error` + generic message pattern.
+- **V.3 nice-to-haves:** collapse SELECT into upsert (one round-trip), `useRef` for password form reset, clear `?reset=1` from URL after toast, typed `AuthError` class, update CLAUDE.md migration count to include 020.
 
 ## Rollout
 

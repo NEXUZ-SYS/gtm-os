@@ -19,6 +19,12 @@ export default function ResetPasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // KNOWN GAP (tracked as follow-up): a normal logged-in session reaching
+  // this page directly will be treated the same as a recovery session.
+  // Properly differentiating the two requires either (a) implicit-flow hash
+  // tokens (incompatible with our PKCE callback) or (b) a server-issued
+  // marker cookie set during recovery exchange. Mirrors the same "trust
+  // session" choice taken for the password card on /settings/account.
   useEffect(() => {
     const supabase = createClient();
     supabase.auth.getUser().then(({ data }) => {
