@@ -108,6 +108,33 @@ export const saveLinkedinLeadsSchema = z.object({
   })).min(1).max(10),
 });
 
+// --- User account settings ---
+
+export const userProfileSchema = z.object({
+  full_name: z.string().min(1, "Nome é obrigatório").max(100),
+  role: z.string().max(100).optional().or(z.literal("")),
+});
+
+export const emailChangeSchema = z.object({
+  new_email: z.string().email("Email inválido"),
+});
+
+export const passwordChangeSchema = z
+  .object({
+    new_password: z.string().min(8, "Senha deve ter ao menos 8 caracteres"),
+    confirm_password: z.string(),
+  })
+  .refine((d) => d.new_password === d.confirm_password, {
+    message: "Senhas não conferem",
+    path: ["confirm_password"],
+  });
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().email("Email inválido"),
+});
+
+export const resetPasswordSchema = passwordChangeSchema;
+
 export type CompanyProfileInput = z.infer<typeof companyProfileSchema>;
 export type EnrichLeadInput = z.infer<typeof enrichLeadSchema>;
 export type CompanyDiscoveryRequestInput = z.infer<typeof companyDiscoveryRequestSchema>;
@@ -122,3 +149,8 @@ export type CreateProspectCompanyInput = z.infer<typeof createProspectCompanySch
 export type ImportProspectCompaniesInput = z.infer<typeof importProspectCompaniesSchema>;
 export type LinkedinLeadRequestInput = z.infer<typeof linkedinLeadRequestSchema>;
 export type SaveLinkedinLeadsInput = z.infer<typeof saveLinkedinLeadsSchema>;
+
+export type UserProfileInput = z.infer<typeof userProfileSchema>;
+export type EmailChangeInput = z.infer<typeof emailChangeSchema>;
+export type PasswordChangeInput = z.infer<typeof passwordChangeSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
