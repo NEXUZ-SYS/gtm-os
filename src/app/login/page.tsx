@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -10,6 +10,17 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { Gem } from "lucide-react";
+
+function ResetToastListener() {
+  const searchParams = useSearchParams();
+  const { toast } = useToast();
+  useEffect(() => {
+    if (searchParams.get("reset") === "1") {
+      toast({ title: "Senha redefinida. Entre com a nova senha." });
+    }
+  }, [searchParams, toast]);
+  return null;
+}
 
 function GoogleIcon({ className }: { className?: string }) {
   return (
@@ -43,14 +54,6 @@ export default function LoginPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const { toast } = useToast();
-
-  useEffect(() => {
-    if (searchParams.get("reset") === "1") {
-      toast({ title: "Senha redefinida. Entre com a nova senha." });
-    }
-  }, [searchParams, toast]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -112,6 +115,9 @@ export default function LoginPage() {
 
   return (
     <div className="bg-slate-50 min-h-screen flex items-center justify-center">
+      <Suspense fallback={null}>
+        <ResetToastListener />
+      </Suspense>
       <Card className="max-w-sm w-full rounded-xl shadow-sm border border-slate-200 p-8">
         <CardContent className="p-0">
           <div className="flex flex-col items-center mb-8">
