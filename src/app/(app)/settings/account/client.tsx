@@ -39,6 +39,7 @@ export function AccountClient({
   const [profileSaving, setProfileSaving] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [emailSaving, setEmailSaving] = useState(false);
+  const [emailChangedDialogOpen, setEmailChangedDialogOpen] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordChangedDialogOpen, setPasswordChangedDialogOpen] = useState(false);
@@ -65,12 +66,23 @@ export function AccountClient({
     setEmailSaving(true);
     try {
       await updateEmail(formData);
-      toast({ title: "Confirme no seu novo email para concluir a troca." });
+      // Same security-driven logout pattern as password change.
+      // Email change requires confirmation from both addresses (Secure
+      // email change), and signing the user out limits damage if a
+      // session was hijacked.
+      setEmailSaving(false);
+      setEmailChangedDialogOpen(true);
     } catch (err) {
       setEmailError(err instanceof Error ? err.message : "Erro ao alterar email");
-    } finally {
       setEmailSaving(false);
     }
+  }
+
+  async function handleEmailChangedAck() {
+    setSigningOut(true);
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.push("/login?email_changed=1");
   }
 
   async function handlePasswordSubmit(formData: FormData) {
@@ -246,6 +258,31 @@ export function AccountClient({
           </DialogHeader>
           <DialogFooter>
             <Button onClick={handlePasswordChangedAck} disabled={signingOut}>
+              {signingOut ? "Saindo..." : "OK"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={emailChangedDialogOpen}
+        onOpenChange={(open) => {
+          if (!open && !signingOut) return;
+          setEmailChangedDialogOpen(open);
+        }}
+      >
+        <DialogContent
+          onInteractOutside={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => e.preventDefault()}
+        >
+          <DialogHeader>
+            <DialogTitle>Alteração de email solicitada</DialogTitle>
+            <DialogDescription>
+              Sua solicitação de alteração de email foi registrada. Confirme nos dois emails (atual e novo) para concluir a troca. Por segurança, vamos encerrar sua sessão. Faça login novamente para continuar.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button onClick={handleEmailChangedAck} disabled={signingOut}>
               {signingOut ? "Saindo..." : "OK"}
             </Button>
           </DialogFooter>
