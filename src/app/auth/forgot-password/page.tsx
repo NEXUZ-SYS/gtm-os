@@ -29,9 +29,16 @@ export default function ForgotPasswordPage() {
     setLoading(true);
     const supabase = createClient();
     const origin = window.location.origin;
-    await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-      redirectTo: `${origin}/auth/callback?next=/auth/reset-password`,
-    });
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+      parsed.data.email,
+      { redirectTo: `${origin}/auth/callback?next=/auth/reset-password` }
+    );
+    // Log errors server-side / browser console for diagnostics, but always
+    // show the generic success UI to avoid email enumeration. Rate limits,
+    // SMTP failures and other ops-relevant signals only show up here.
+    if (resetError) {
+      console.error("[forgot-password] supabase error:", resetError.message, resetError);
+    }
     setSubmitted(true);
     setLoading(false);
   }
