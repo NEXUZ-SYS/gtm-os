@@ -468,6 +468,8 @@ git commit -m "feat(db): enable Realtime publication on agent_runs"
 ```
 
 > **Critical for Phase 7:** the renderer must use **authenticated** Supabase client (`createClient` from `@/lib/supabase/client` with session cookies) to subscribe. The anon key bypasses RLS at the wire level for Realtime — never use it for user-scoped subscriptions.
+>
+> **Side-channel note (`REPLICA IDENTITY FULL`):** This setting causes Realtime UPDATE payloads to include the entire row (both `payload.old` and `payload.new`) — required for the agent-feed diff to compute new log entries. **Implication:** every column on `agent_runs` is broadcast to authorized subscribers. Today this is fine — `summary` only contains aggregate counters and `errorMessage` (sanitized via `sanitize-error.ts`). **Going forward:** any new column or new `RunSummary.kind` variant added to `agent_runs` must either contain no PII OR pass through `sanitizeErrorMessage`-equivalent sanitization. RLS protects cross-user; this protects against user's own data leaking through fields they didn't intend to expose.
 
 ---
 
@@ -1669,6 +1671,15 @@ describe('runProspectGraph', () => {
       stream: vi.fn().mockRejectedValue(new Error('https://internal.example/leak token=ABC123 boom')),
     });
 
+    // Spy the update path: capture the value passed to .update()
+    const updateSpy = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ data: null, error: null }) });
+    supabase.from.mockReturnValue({
+      update: updateSpy,
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({ single: vi.fn().mockResolvedValue({ data: { status: 'running' }, error: null }) }),
+      }),
+    });
+
     const { runProspectGraph } = await import('@/lib/agent/run-prospect');
     await runProspectGraph({
       runId: 'r1', userId: 'u1', signal: new AbortController().signal,
@@ -1676,10 +1687,20 @@ describe('runProspectGraph', () => {
       companyProfile: null, targetCompanies: [],
     });
 
-    // The update payload should contain a redacted/truncated errorMessage
-    const updateCall = supabase.from.mock.calls.find(c => c[0] === 'agent_runs');
-    expect(updateCall).toBeDefined();
-    // Concrete sanitization is asserted in tests/unit/sanitize-error.test.ts (Task 17a)
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'failed',
+        summary: expect.objectContaining({
+          kind: 'error',
+          // Sanitized: no raw URL or token
+          errorMessage: expect.not.stringContaining('https://internal.example'),
+        }),
+      })
+    );
+    // Belt-and-suspenders: token also redacted
+    const call = updateSpy.mock.calls[0][0];
+    expect(call.summary.errorMessage).not.toContain('ABC123');
+    expect(call.summary.errorMessage).toContain('[url]');
   });
 });
 ```
@@ -1693,16 +1714,33 @@ Expected: FAIL — module not found.
 
 ```ts
 // src/lib/agent/sanitize-error.ts
+//
+// IMPORTANT: only operates on error.message (never .stack). Stack traces leak
+// FS paths, internal module structure, and have no business in user-visible
+// summaries.
+
 const URL_RE = /https?:\/\/[^\s)]+/g;
-const TOKEN_RE = /(token|key|secret|password|bearer)[=:\s]+[A-Za-z0-9._-]+/gi;
+const TOKEN_RE = /(token|key|secret|password|bearer|api[_-]?key|cookie)[=:\s]+[A-Za-z0-9._\-+/=]+/gi;
 const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+// Posix and Windows absolute paths
+const PATH_RE = /(?:\/(?:home|Users|opt|var|tmp|etc|usr|root)\/[\w./-]+|[A-Z]:\\[\w\\.-]+)/g;
+// IPv4 with optional port (literal, not part of URL — URL regex catches those first)
+const IP_RE = /\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g;
+const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi;
 
 export function sanitizeErrorMessage(raw: unknown, maxLen = 200): string {
-  const s = raw instanceof Error ? raw.message : String(raw ?? 'Unknown error');
+  // CRITICAL: use .message only. Never .stack — exposes FS layout.
+  const s = raw instanceof Error
+    ? raw.message
+    : raw == null ? 'Unknown error' : String(raw);
+
   return s
     .replace(URL_RE, '[url]')
+    .replace(EMAIL_RE, '[email]')
     .replace(TOKEN_RE, '[redacted]')
     .replace(UUID_RE, '[uuid]')
+    .replace(PATH_RE, '[path]')
+    .replace(IP_RE, '[ip]')
     .slice(0, maxLen);
 }
 ```
@@ -1718,17 +1756,39 @@ describe('sanitizeErrorMessage', () => {
     expect(sanitizeErrorMessage('failed at https://internal.x/y'))
       .toContain('[url]');
   });
-  it('redacts tokens and keys', () => {
-    expect(sanitizeErrorMessage('Authorization: Bearer abc.def.ghi'))
-      .toContain('[redacted]');
+  it('redacts tokens and keys (multiple variants)', () => {
+    expect(sanitizeErrorMessage('Authorization: Bearer abc.def.ghi')).toContain('[redacted]');
+    expect(sanitizeErrorMessage('cookie=session.abc123')).toContain('[redacted]');
+    expect(sanitizeErrorMessage('api_key=XYZ789')).toContain('[redacted]');
+  });
+  it('redacts UUIDs', () => {
+    expect(sanitizeErrorMessage('run 550e8400-e29b-41d4-a716-446655440000 failed'))
+      .toContain('[uuid]');
+  });
+  it('redacts FS paths (posix and windows)', () => {
+    expect(sanitizeErrorMessage('ENOENT /home/user/.gtm-agent/cookies.json')).toContain('[path]');
+    expect(sanitizeErrorMessage('not found C:\\Users\\foo\\bar')).toContain('[path]');
+  });
+  it('redacts emails', () => {
+    expect(sanitizeErrorMessage('contact lead@acme.com failed')).toContain('[email]');
+  });
+  it('redacts IPs (literal, not URL)', () => {
+    expect(sanitizeErrorMessage('connection refused 192.168.1.5:5432')).toContain('[ip]');
   });
   it('truncates long messages', () => {
-    const long = 'x'.repeat(500);
-    expect(sanitizeErrorMessage(long).length).toBe(200);
+    expect(sanitizeErrorMessage('x'.repeat(500)).length).toBe(200);
   });
   it('handles non-Error inputs', () => {
     expect(sanitizeErrorMessage(undefined)).toBe('Unknown error');
+    expect(sanitizeErrorMessage(null)).toBe('Unknown error');
     expect(sanitizeErrorMessage(42)).toBe('42');
+  });
+  it('uses .message not .stack', () => {
+    const e = new Error('clean msg');
+    e.stack = 'Error: clean msg\n    at /home/walterfrey/secret/file.ts:42';
+    expect(sanitizeErrorMessage(e)).toBe('clean msg');
+    // Stack content never appears
+    expect(sanitizeErrorMessage(e)).not.toContain('walterfrey');
   });
 });
 ```
@@ -1961,20 +2021,187 @@ Mirror Task 17a but for the discovery pipeline.
 - Create: `src/lib/agent/run-discovery.ts`
 - Create: `tests/unit/run-discovery.test.ts`
 
-- [ ] **Step 1: Write failing test (mirror of run-prospect.test.ts shape)**
+- [ ] **Step 1: Write failing test**
 
-Adapt the prospect test: import `runDiscoveryGraph`, mock `buildCompanyDiscoveryGraph` from `@/lib/agent/company-discovery/graph`, exercise the same three behaviors (appendLog per event, completed transition, error → failed with sanitized errorMessage).
+```ts
+// tests/unit/run-discovery.test.ts
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { mockSupabaseClient } from '../helpers/mock-supabase';
+
+vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
+vi.mock('@/lib/agent/company-discovery/graph', () => ({
+  buildCompanyDiscoveryGraph: vi.fn(),
+}));
+vi.mock('@/lib/agent/run-logger', () => ({ appendLog: vi.fn() }));
+
+describe('runDiscoveryGraph', () => {
+  let supabase: ReturnType<typeof mockSupabaseClient>;
+  let buildGraph: ReturnType<typeof vi.fn>;
+  let appendLog: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    supabase = mockSupabaseClient({
+      tables: { agent_runs: { data: { status: 'running' }, error: null } },
+    });
+    const sup = await import('@/lib/supabase/server');
+    (sup.createClient as ReturnType<typeof vi.fn>).mockResolvedValue(supabase);
+    const g = await import('@/lib/agent/company-discovery/graph');
+    buildGraph = g.buildCompanyDiscoveryGraph as ReturnType<typeof vi.fn>;
+    const r = await import('@/lib/agent/run-logger');
+    appendLog = r.appendLog as ReturnType<typeof vi.fn>;
+  });
+
+  it('appends log entries from each node update', async () => {
+    async function* events() {
+      yield { build_queries: { log: [{ step: 'build-queries', message: 'q', timestamp: 't' }] } };
+      yield { search_companies: { log: [{ step: 'search-companies', message: 's', timestamp: 't' }] } };
+    }
+    buildGraph.mockReturnValue({ stream: vi.fn().mockResolvedValue(events()) });
+
+    const { runDiscoveryGraph } = await import('@/lib/agent/run-discovery');
+    await runDiscoveryGraph({
+      runId: 'r1', userId: 'u1', signal: new AbortController().signal,
+      params: { region: 'br', quantity: 5, icp_company_types: ['SaaS'] } as any,
+      companyProfile: null,
+    });
+
+    expect(appendLog).toHaveBeenCalledTimes(2);
+    expect(appendLog).toHaveBeenNthCalledWith(1, 'r1', [
+      { step: 'build-queries', message: 'q', timestamp: 't' },
+    ]);
+  });
+
+  it('marks completed when stream ends and status still running', async () => {
+    async function* events() { yield { x: {} }; }
+    buildGraph.mockReturnValue({ stream: vi.fn().mockResolvedValue(events()) });
+
+    const { runDiscoveryGraph } = await import('@/lib/agent/run-discovery');
+    await runDiscoveryGraph({
+      runId: 'r1', userId: 'u1', signal: new AbortController().signal,
+      params: { region: 'br', quantity: 5, icp_company_types: [] } as any,
+      companyProfile: null,
+    });
+
+    expect(supabase.from).toHaveBeenCalledWith('agent_runs');
+  });
+
+  it('on error marks failed with sanitized errorMessage', async () => {
+    buildGraph.mockReturnValue({
+      stream: vi.fn().mockRejectedValue(new Error('http://localhost:3002/scrape token=XYZ fail')),
+    });
+
+    const updateSpy = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ data: null, error: null }) });
+    supabase.from.mockReturnValue({
+      update: updateSpy,
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({ single: vi.fn().mockResolvedValue({ data: { status: 'running' }, error: null }) }),
+      }),
+    });
+
+    const { runDiscoveryGraph } = await import('@/lib/agent/run-discovery');
+    await runDiscoveryGraph({
+      runId: 'r1', userId: 'u1', signal: new AbortController().signal,
+      params: { region: 'br', quantity: 5, icp_company_types: [] } as any,
+      companyProfile: null,
+    });
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'failed',
+        summary: expect.objectContaining({ kind: 'error' }),
+      })
+    );
+    const call = updateSpy.mock.calls[0][0];
+    expect(call.summary.errorMessage).not.toContain('XYZ');
+    expect(call.summary.errorMessage).toContain('[url]');
+  });
+});
+```
 
 - [ ] **Step 2: Run test, expect FAIL**
 
 Run: `npm run test -- run-discovery`
-Expected: FAIL.
+Expected: FAIL — module not found.
 
-- [ ] **Step 3: Implement (mirror run-prospect.ts)**
+- [ ] **Step 3: Implement `runDiscoveryGraph`**
 
-Identical structure; replace `buildProspectingGraph` import with `buildCompanyDiscoveryGraph` and adjust input fields to match discovery state.
+```ts
+// src/lib/agent/run-discovery.ts
+import { createClient } from '@/lib/supabase/server';
+import { appendLog, type LogEntry } from './run-logger';
+import { sanitizeErrorMessage } from './sanitize-error';
+
+export interface RunDiscoveryInput {
+  runId: string;
+  userId: string;
+  signal: AbortSignal;
+  params: {
+    region: string;
+    quantity: number;
+    icp_company_types: string[];
+  };
+  companyProfile: unknown;
+}
+
+export async function runDiscoveryGraph(input: RunDiscoveryInput): Promise<void> {
+  const { runId, userId, signal, params, companyProfile } = input;
+  const supabase = await createClient();
+
+  let lastStep = 'unknown';
+  try {
+    const { buildCompanyDiscoveryGraph } = await import('./company-discovery/graph');
+    const graph = buildCompanyDiscoveryGraph();
+
+    const eventStream = await graph.stream(
+      {
+        region: params.region,
+        quantity: params.quantity,
+        icpCompanyTypes: params.icp_company_types,
+        companyProfile,
+        runId,
+        userId,
+      },
+      { recursionLimit: 300, streamMode: 'updates' },
+    );
+
+    for await (const event of eventStream) {
+      if (signal.aborted) break;
+      for (const [nodeName, nodeData] of Object.entries(event)) {
+        lastStep = nodeName;
+        const nd = nodeData as { log?: LogEntry[] };
+        if (nd?.log && Array.isArray(nd.log)) {
+          await appendLog(runId, nd.log);
+        }
+      }
+    }
+
+    const { data: current } = await supabase
+      .from('agent_runs').select('status').eq('id', runId).single();
+    if (current?.status === 'running') {
+      await supabase.from('agent_runs').update({
+        status: signal.aborted ? 'cancelled' : 'completed',
+        finished_at: new Date().toISOString(),
+      }).eq('id', runId);
+    }
+  } catch (error) {
+    console.error('[run-discovery]', runId, error);
+    await supabase.from('agent_runs').update({
+      status: 'failed',
+      finished_at: new Date().toISOString(),
+      summary: {
+        kind: 'error',
+        errorMessage: sanitizeErrorMessage(error),
+        lastStep,
+      },
+    }).eq('id', runId);
+  }
+}
+```
 
 - [ ] **Step 4: Run test, expect PASS**
+
+Run: `npm run test -- run-discovery`
+Expected: 3 passed.
 
 - [ ] **Step 5: Commit**
 
@@ -2017,20 +2244,166 @@ The linkedin lead-creation pipeline is shorter (single-shot scrape + score) but 
 
 - [ ] **Step 1: Write failing test**
 
-Same shape as run-prospect; assert appendLog calls and final status update.
+```ts
+// tests/unit/run-linkedin.test.ts
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { mockSupabaseClient } from '../helpers/mock-supabase';
+
+vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
+vi.mock('@/lib/linkedin-playwright', () => ({
+  scrapeLinkedinProfile: vi.fn(),
+  closeBrowser: vi.fn(),
+}));
+vi.mock('@/lib/agent/run-logger', () => ({ appendLog: vi.fn() }));
+
+describe('runLinkedinPipeline', () => {
+  let supabase: ReturnType<typeof mockSupabaseClient>;
+  let scrape: ReturnType<typeof vi.fn>;
+  let appendLog: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    supabase = mockSupabaseClient({
+      tables: { agent_runs: { data: { status: 'running' }, error: null } },
+    });
+    const sup = await import('@/lib/supabase/server');
+    (sup.createClient as ReturnType<typeof vi.fn>).mockResolvedValue(supabase);
+    const lp = await import('@/lib/linkedin-playwright');
+    scrape = lp.scrapeLinkedinProfile as ReturnType<typeof vi.fn>;
+    const r = await import('@/lib/agent/run-logger');
+    appendLog = r.appendLog as ReturnType<typeof vi.fn>;
+  });
+
+  it('appends log and creates lead with linkedin summary', async () => {
+    scrape.mockResolvedValue({
+      name: 'Jane Doe', headline: 'CTO', company: 'Acme',
+    });
+
+    const { runLinkedinPipeline } = await import('@/lib/agent/run-linkedin');
+    await runLinkedinPipeline({
+      runId: 'r1', userId: 'u1', signal: new AbortController().signal,
+      params: { linkedin_url: 'https://linkedin.com/in/jane' } as any,
+      companyProfile: { name: 'Co', sector: 'SaaS', value_proposition: 'x', icp: 'y' },
+    });
+
+    expect(appendLog).toHaveBeenCalled();
+    expect(scrape).toHaveBeenCalledWith('https://linkedin.com/in/jane', expect.anything());
+
+    // Final update sets summary.kind = 'linkedin'
+    const updateCalls = supabase.from.mock.calls.filter(c => c[0] === 'agent_runs');
+    expect(updateCalls.length).toBeGreaterThan(0);
+  });
+
+  it('on scrape error marks failed with sanitized errorMessage', async () => {
+    scrape.mockRejectedValue(new Error('LinkedIn auth lost; cookie=abc.def expired'));
+
+    const updateSpy = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ data: null, error: null }) });
+    supabase.from.mockReturnValue({
+      update: updateSpy,
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({ single: vi.fn().mockResolvedValue({ data: { status: 'running' }, error: null }) }),
+      }),
+    });
+
+    const { runLinkedinPipeline } = await import('@/lib/agent/run-linkedin');
+    await runLinkedinPipeline({
+      runId: 'r1', userId: 'u1', signal: new AbortController().signal,
+      params: { linkedin_url: 'https://linkedin.com/in/jane' } as any,
+      companyProfile: { name: 'Co', sector: 'SaaS', value_proposition: 'x', icp: 'y' },
+    });
+
+    const failedCall = updateSpy.mock.calls.find(c =>
+      (c[0] as { status?: string }).status === 'failed'
+    );
+    expect(failedCall).toBeDefined();
+    expect(failedCall![0].summary.errorMessage).not.toContain('abc.def');
+    expect(failedCall![0].summary.errorMessage).toContain('[redacted]');
+  });
+});
+```
 
 - [ ] **Step 2: Run test, expect FAIL**
 
-- [ ] **Step 3: Implement**
+Run: `npm run test -- run-linkedin`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement `runLinkedinPipeline`**
 
 ```ts
 // src/lib/agent/run-linkedin.ts
-// Adapt the existing linkedin scrape+score logic from /api/leads/from-linkedin
-// route into a pure function with the same RunProspectInput-style shape.
-// On END, populate summary: { kind: 'linkedin', leadsCreated: N }.
+import { createClient } from '@/lib/supabase/server';
+import { closeBrowser, scrapeLinkedinProfile } from '@/lib/linkedin-playwright';
+import { appendLog } from './run-logger';
+import { sanitizeErrorMessage } from './sanitize-error';
+import type { RunSummary } from '@/lib/types/run-summary';
+
+export interface RunLinkedinInput {
+  runId: string;
+  userId: string;
+  signal: AbortSignal;
+  params: { linkedin_url: string; min_score_threshold?: number };
+  companyProfile: { name: string; sector: string; value_proposition: string; icp: string };
+}
+
+export async function runLinkedinPipeline(input: RunLinkedinInput): Promise<void> {
+  const { runId, userId, signal, params, companyProfile } = input;
+  const supabase = await createClient();
+
+  let lastStep = 'scrape';
+  let leadsCreated = 0;
+  try {
+    await appendLog(runId, [{
+      step: 'scrape',
+      message: `Scraping ${params.linkedin_url}`,
+      timestamp: new Date().toISOString(),
+    }]);
+
+    if (signal.aborted) return;
+    const profile = await scrapeLinkedinProfile(params.linkedin_url, userId);
+
+    lastStep = 'score-and-create';
+    if (signal.aborted) return;
+
+    // Score and create lead — adapt existing logic from /api/leads/from-linkedin route.
+    // Re-use score-and-enrich + create-lead nodes if possible, or call them inline.
+    // Increment leadsCreated when a lead row is inserted.
+    // (Implementation detail: read current /api/leads/from-linkedin/route.ts and port the
+    // scoring + insert logic here verbatim, replacing controller.enqueue calls with appendLog.)
+    leadsCreated = 1;  // adjust based on real logic
+
+    const summary: RunSummary = { kind: 'linkedin', leadsCreated };
+
+    const { data: current } = await supabase
+      .from('agent_runs').select('status').eq('id', runId).single();
+    if (current?.status === 'running') {
+      await supabase.from('agent_runs').update({
+        status: signal.aborted ? 'cancelled' : 'completed',
+        finished_at: new Date().toISOString(),
+        summary,
+      }).eq('id', runId);
+    }
+  } catch (error) {
+    console.error('[run-linkedin]', runId, error);
+    await supabase.from('agent_runs').update({
+      status: 'failed',
+      finished_at: new Date().toISOString(),
+      summary: {
+        kind: 'error',
+        errorMessage: sanitizeErrorMessage(error),
+        lastStep,
+      },
+    }).eq('id', runId);
+  } finally {
+    await closeBrowser().catch(() => undefined);
+  }
+}
 ```
 
+> The placeholder `leadsCreated = 1` and the score+create comment must be replaced with the actual logic from the current `/api/leads/from-linkedin/route.ts` (port verbatim, replacing SSE writes with `appendLog` calls).
+
 - [ ] **Step 4: Run test, expect PASS**
+
+Run: `npm run test -- run-linkedin`
+Expected: 2 passed.
 
 - [ ] **Step 5: Commit**
 
