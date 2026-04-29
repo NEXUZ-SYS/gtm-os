@@ -22,7 +22,10 @@ function ResetToastListener() {
       toast({ title: "Senha alterada com sucesso. Faça login com a nova senha." });
     }
     if (searchParams.get("email_changed") === "1") {
-      toast({ title: "Solicitação de alteração de email enviada. Confirme nos dois emails para concluir a troca." });
+      toast({
+        title: "Solicitação de alteração de email enviada",
+        description: "Verifique o email novo e clique no link de confirmação para concluir a troca.",
+      });
     }
   }, [searchParams, toast]);
   return null;

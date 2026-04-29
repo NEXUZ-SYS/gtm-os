@@ -277,10 +277,21 @@ export function AccountClient({
         >
           <DialogHeader>
             <DialogTitle>Alteração de email solicitada</DialogTitle>
-            <DialogDescription>
-              Sua solicitação de alteração de email foi registrada. Confirme nos dois emails (atual e novo) para concluir a troca. Por segurança, vamos encerrar sua sessão. Faça login novamente para continuar.
+            <DialogDescription className="sr-only">
+              Solicitação registrada. Confirme pelo email novo e faça login novamente após a confirmação.
             </DialogDescription>
           </DialogHeader>
+
+          <div className="space-y-3 text-sm text-slate-700">
+            <p>Sua solicitação de alteração de email foi registrada.</p>
+            <p>
+              Você vai receber um <strong>email de confirmação no endereço novo</strong>. Clique no link para concluir a troca.
+            </p>
+            <p className="border-t border-slate-200 pt-3 text-xs text-slate-500">
+              Por segurança, vamos encerrar sua sessão. Faça login novamente após a confirmação para continuar.
+            </p>
+          </div>
+
           <DialogFooter>
             <Button onClick={handleEmailChangedAck} disabled={signingOut}>
               {signingOut ? "Saindo..." : "OK"}
