@@ -13,6 +13,7 @@ import {
   LogOut,
   PanelLeftClose,
   LayoutDashboard,
+  User,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
@@ -21,6 +22,7 @@ const navigation = [
   { name: "Nova Busca", href: "/dashboard", icon: Plus },
   { name: "Perfil ICP", href: "/settings", icon: UserCog },
   { name: "Integracoes", href: "/settings/integrations", icon: Plug },
+  { name: "Conta", href: "/settings/account", icon: User },
   { name: "Empresas", href: "/companies", icon: Building2 },
   { name: "Leads", href: "/contacts", icon: Users },
   { name: "Pipeline", href: "/pipeline", icon: Kanban },

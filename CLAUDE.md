@@ -27,7 +27,8 @@ src/
 │   │   ├── prospect/       # Prospecting form (client.tsx, page.tsx)
 │   │   ├── runs/           # Agent run history
 │   │   ├── settings/       # Settings + LinkedIn login (actions.ts, page.tsx)
-│   │   │   └── integrations/ # Integrations page (actions.ts, client.tsx, page.tsx)
+│   │   │   ├── integrations/ # Integrations page (actions.ts, client.tsx, page.tsx)
+│   │   │   └── account/    # User account settings (profile, email, password)
 │   │   └── layout.tsx      # App shell layout
 │   ├── api/
 │   │   ├── prospect/       # SSE streaming for agent runs
@@ -38,8 +39,11 @@ src/
 │   │   └── linkedin/       # LinkedIn integration
 │   │       ├── login/      # Open browser for manual login
 │   │       └── status/     # Check LinkedIn session status
-│   ├── login/              # Public auth page
-│   └── auth/callback/      # Supabase OAuth callback
+│   ├── login/              # Public auth page (with forgot-password link)
+│   └── auth/
+│       ├── callback/       # Supabase OAuth callback (whitelisted ?next= redirects)
+│       ├── forgot-password/ # Public password recovery request page
+│       └── reset-password/ # Public password reset page (recovery session)
 ├── components/             # React components (shadcn/ui based)
 │   ├── ui/                 # shadcn/ui primitives
 │   ├── app-shell.tsx       # Layout shell with sidebar
@@ -212,7 +216,7 @@ docker compose -f docker-compose.firecrawl.yml up -d
 
 ## Database Migrations
 
-Migrations in `supabase/migrations/` (18 total):
+Migrations in `supabase/migrations/` (20 total):
 1. `001_initial_schema.sql` — Base schema (leads, segments, agent_runs, linkedin_credentials)
 2. `002_add_company_size_targets.sql` — Company size targeting
 3. `003_add_lead_contact_fields.sql` — Lead contact info fields
@@ -231,6 +235,8 @@ Migrations in `supabase/migrations/` (18 total):
 16. `016_add_company_markdown.sql` — Company markdown for reuse in lead scoring
 17. `017_add_api_keys.sql` — Encrypted API keys storage (Serper, etc.)
 18. `018_add_company_linkedin_url.sql` — LinkedIn URL column for prospect_companies
+19. `019_add_company_prospecting_tracking.sql` — Tracking columns for company prospecting
+20. `020_add_user_profiles.sql` — User profile (full_name, role) with RLS for /settings/account
 
 ## Key Files
 
@@ -275,6 +281,8 @@ Migrations in `supabase/migrations/` (18 total):
 - `docs/plans/2026-03-25-company-people-search-implementation.md` — Company people page search implementation plan (5 tasks)
 - `docs/plans/2026-03-25-company-linkedin-url-design.md` — Extract company LinkedIn URL during scraping
 - `docs/plans/2026-03-25-company-linkedin-url-implementation.md` — Company LinkedIn URL implementation plan (6 tasks)
+- `docs/plans/2026-04-27-user-account-settings-design.md` — User account settings design (profile, email change, password change, password recovery)
+- `docs/plans/2026-04-27-user-account-settings-implementation.md` — User account settings implementation plan (10 tasks; reauth + Secure email change launch prereqs)
 
 ### Core
 - `src/lib/agent/graph.ts` — LangGraph pipeline assembly
