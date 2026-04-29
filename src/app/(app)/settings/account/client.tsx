@@ -6,6 +6,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
 import { updateProfile, updateEmail, updatePassword } from "./actions";
@@ -33,6 +41,8 @@ export function AccountClient({
   const [emailSaving, setEmailSaving] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordChangedDialogOpen, setPasswordChangedDialogOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const initial = (profile.full_name || email || "U").charAt(0).toUpperCase();
 
@@ -68,15 +78,22 @@ export function AccountClient({
     setPasswordSaving(true);
     try {
       await updatePassword(formData);
-      // Sign out the local session and redirect — the user must log in
-      // again with the new password. Toast is shown by /login.
-      const supabase = createClient();
-      await supabase.auth.signOut();
-      router.push("/login?password_changed=1");
+      // Surface a confirmation dialog before signing out — the user
+      // explicitly acknowledges the forced logout. Sign out + redirect
+      // happen in handlePasswordChangedAck.
+      setPasswordSaving(false);
+      setPasswordChangedDialogOpen(true);
     } catch (err) {
       setPasswordError(err instanceof Error ? err.message : "Erro ao alterar senha");
       setPasswordSaving(false);
     }
+  }
+
+  async function handlePasswordChangedAck() {
+    setSigningOut(true);
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.push("/login?password_changed=1");
   }
 
   return (
@@ -207,6 +224,33 @@ export function AccountClient({
           </form>
         </CardContent>
       </Card>
+
+      <Dialog
+        open={passwordChangedDialogOpen}
+        onOpenChange={(open) => {
+          // Block dismissing the dialog by clicking outside or pressing Esc
+          // — the user must acknowledge the logout explicitly.
+          if (!open && !signingOut) return;
+          setPasswordChangedDialogOpen(open);
+        }}
+      >
+        <DialogContent
+          onInteractOutside={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => e.preventDefault()}
+        >
+          <DialogHeader>
+            <DialogTitle>Senha alterada</DialogTitle>
+            <DialogDescription>
+              Sua senha foi alterada com sucesso. Por segurança, vamos encerrar sua sessão. Faça login novamente para continuar.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button onClick={handlePasswordChangedAck} disabled={signingOut}>
+              {signingOut ? "Saindo..." : "OK"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
