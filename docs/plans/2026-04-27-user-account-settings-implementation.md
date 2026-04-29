@@ -594,16 +594,16 @@ git commit -m "feat(sidebar): add Conta entry pointing to /settings/account"
 
 Run through the design's [test plan](./2026-04-27-user-account-settings-design.md#manual-test-plan) (10 scenarios). Notes:
 
-1. **Profile update** — save, reload, persistent.
-2. **Avatar fallback** — initial letter for email/password user; Google avatar for OAuth user.
-3. **Email change** — confirmation email arrives, link updates `auth.users.email`. (Inbucket if local Supabase, real inbox otherwise.)
-4. **Email change duplicate** — Supabase returns error, surfaced inline.
-5. **Password change while logged in** — log out, log in with new password.
-6. **Forgot password happy path** — `/login` → link → submit email → click email link → set new password → redirected to `/login?reset=1` with toast → log in.
-7. **Forgot password unknown email** — same generic success message (no enumeration).
-8. **Forgot password expired link** — wait > 1h or tamper with token → `/auth/reset-password` shows invalid card.
-9. **RLS isolation** — two users; user A cannot read/write user B's `user_profiles` row.
-10. **Sidebar** — "Conta" appears, navigation works, active state highlights.
+1. **Profile update** — ✅ PASSED 2026-04-29 — save persists across reload; toast confirms (after Toaster was mounted in root layout — root cause: `<Toaster />` was never imported anywhere).
+2. **Avatar fallback** — ✅ PASSED 2026-04-29 — initial-letter circle for email/password user; Google avatar for OAuth user (verified visually in `/settings/account`).
+3. **Email change** — ✅ PASSED 2026-04-29 — Secure email change ON: confirmation emails arrive in BOTH old and new addresses; clicking both links commits the change; logged-out user can sign in with the new email.
+4. **Email change duplicate** — ✅ PASSED 2026-04-29 — Supabase returns error, generic Portuguese message surfaced inline ("Não foi possível alterar o email...") to avoid enumeration.
+5. **Password change while logged in** — ✅ PASSED 2026-04-29 — current-password gate works; confirmation dialog blocks accidental dismissal; signOut + redirect to `/login?password_changed=1` with confirmation toast; new password works on subsequent login.
+6. **Forgot password happy path** — 🟡 PARTIAL 2026-04-29 — UI flow validated (link visible on /login, generic success message shown, console error logging in place). Email delivery deferred: default Supabase SMTP rate-limited during testing. Re-validate after configuring custom SMTP (Resend/SendGrid).
+7. **Forgot password unknown email** — ⏸ deferred with #6 (same email-delivery dependency; UI behavior identical to #6 since the message is generic).
+8. **Forgot password expired link** — ⏸ deferred with #6 (needs a real email to be sent first).
+9. **RLS isolation** — ✅ PASSED 2026-04-29 — verified via SQL probe (Supabase CLI `db query` with `SET LOCAL ROLE authenticated` + forged `request.jwt.claims`). Tests across walter@ vs giu.soares@: SELECT cross-user → 0 rows; UPDATE cross-user → 0 rows affected (RETURNING); INSERT with victim's `user_id` → error 42501 `new row violates row-level security policy`; DELETE cross-user → 0 rows affected; positive control (victim reads own row) → 1 row. Policy "Users can manage own user_profiles" with `auth.uid() = user_id` on both USING and WITH CHECK is correctly enforced.
+10. **Sidebar** — ✅ PASSED 2026-04-29 — "Conta" entry visible between Integracoes and Empresas, navigates to `/settings/account` correctly.
 
 Document any deviations as follow-up issues. Once all 10 pass, mark the design's checklist boxes and move on.
 
@@ -638,6 +638,7 @@ Tracked from V phase reviews — not blocking this PR but worth opening separate
 - **V.4 F2 — Server actions rate limiting.** `updateProfile`, `updateEmail`, `updatePassword` skip `checkRateLimit(user.id)`. Supabase Auth handles `updateUser` server-side, but `updateProfile` writes Postgres directly. Add rate limit after `requireUser()` call. Risk is low (RLS-scoped, length-limited).
 - **V.4 F3 — `updatePassword` re-throws raw Supabase error.** Asymmetric with `updateEmail` hardening. Mirror the `console.error` + generic message pattern.
 - **V.3 nice-to-haves:** collapse SELECT into upsert (one round-trip), `useRef` for password form reset, clear `?reset=1` from URL after toast, typed `AuthError` class, update CLAUDE.md migration count to include 020.
+- **Custom SMTP for password recovery emails.** Default Supabase SMTP rate-limited during smoke test of #6/#7/#8. Configure Resend/SendGrid in Supabase Dashboard → Settings → Auth → SMTP, then re-run scenarios 6-8 to mark them PASSED.
 
 ## Rollout
 
