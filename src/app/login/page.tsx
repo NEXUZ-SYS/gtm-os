@@ -18,6 +18,9 @@ function ResetToastListener() {
     if (searchParams.get("reset") === "1") {
       toast({ title: "Senha redefinida. Entre com a nova senha." });
     }
+    if (searchParams.get("password_changed") === "1") {
+      toast({ title: "Senha alterada com sucesso. Faça login com a nova senha." });
+    }
   }, [searchParams, toast]);
   return null;
 }

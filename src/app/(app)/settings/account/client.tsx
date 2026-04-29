@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { createClient } from "@/lib/supabase/client";
 import { updateProfile, updateEmail, updatePassword } from "./actions";
 
 interface Profile {
@@ -67,12 +68,13 @@ export function AccountClient({
     setPasswordSaving(true);
     try {
       await updatePassword(formData);
-      toast({ title: "Senha alterada." });
-      const form = document.getElementById("password-form") as HTMLFormElement | null;
-      form?.reset();
+      // Sign out the local session and redirect — the user must log in
+      // again with the new password. Toast is shown by /login.
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      router.push("/login?password_changed=1");
     } catch (err) {
       setPasswordError(err instanceof Error ? err.message : "Erro ao alterar senha");
-    } finally {
       setPasswordSaving(false);
     }
   }
@@ -167,6 +169,15 @@ export function AccountClient({
         </CardHeader>
         <CardContent>
           <form id="password-form" action={handlePasswordSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="current_password">Senha atual</Label>
+              <Input
+                id="current_password"
+                name="current_password"
+                type="password"
+                required
+              />
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="new_password">Nova senha</Label>
               <Input

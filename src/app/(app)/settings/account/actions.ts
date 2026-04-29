@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import {
   userProfileSchema,
   emailChangeSchema,
-  passwordChangeSchema,
+  accountPasswordChangeSchema,
 } from "@/lib/validations/schemas";
 
 async function requireUser() {
@@ -65,7 +65,8 @@ export async function updateEmail(formData: FormData) {
 }
 
 export async function updatePassword(formData: FormData) {
-  const parsed = passwordChangeSchema.safeParse({
+  const parsed = accountPasswordChangeSchema.safeParse({
+    current_password: formData.get("current_password"),
     new_password: formData.get("new_password"),
     confirm_password: formData.get("confirm_password"),
   });
@@ -73,12 +74,30 @@ export async function updatePassword(formData: FormData) {
     throw new Error(parsed.error.issues[0]?.message ?? "Senha inválida");
   }
 
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
+  if (!user.email) {
+    throw new Error("Conta sem email associado — use o fluxo de recuperação de senha");
+  }
+
+  // Verify current password by attempting to sign in. This refreshes the
+  // session as a side effect, which is fine — we sign out client-side
+  // after the change anyway.
+  const { error: verifyError } = await supabase.auth.signInWithPassword({
+    email: user.email,
+    password: parsed.data.current_password,
+  });
+  if (verifyError) {
+    throw new Error("Senha atual incorreta");
+  }
+
   const { error } = await supabase.auth.updateUser({
     password: parsed.data.new_password,
   });
-  if (error) throw new Error(error.message);
+  if (error) {
+    console.error("[updatePassword] supabase error:", error.message);
+    throw new Error("Não foi possível alterar a senha. Tente novamente.");
+  }
 
-  revalidatePath("/settings/account");
+  // No revalidatePath: client will sign out and redirect to /login.
   return { ok: true };
 }

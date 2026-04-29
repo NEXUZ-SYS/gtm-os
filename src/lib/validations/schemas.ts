@@ -129,6 +129,24 @@ export const passwordChangeSchema = z
     path: ["confirm_password"],
   });
 
+// Used by /settings/account when user is logged in and changing password.
+// Requires the current password to defeat session-pivot attacks (closes
+// V.3 WARN #5 for the logged-in path).
+export const accountPasswordChangeSchema = z
+  .object({
+    current_password: z.string().min(1, "Senha atual é obrigatória"),
+    new_password: z.string().min(8, "Nova senha deve ter ao menos 8 caracteres"),
+    confirm_password: z.string(),
+  })
+  .refine((d) => d.new_password === d.confirm_password, {
+    message: "Senhas não conferem",
+    path: ["confirm_password"],
+  })
+  .refine((d) => d.new_password !== d.current_password, {
+    message: "A nova senha deve ser diferente da atual",
+    path: ["new_password"],
+  });
+
 export const forgotPasswordSchema = z.object({
   email: z.string().email("Email inválido"),
 });
@@ -153,4 +171,5 @@ export type SaveLinkedinLeadsInput = z.infer<typeof saveLinkedinLeadsSchema>;
 export type UserProfileInput = z.infer<typeof userProfileSchema>;
 export type EmailChangeInput = z.infer<typeof emailChangeSchema>;
 export type PasswordChangeInput = z.infer<typeof passwordChangeSchema>;
+export type AccountPasswordChangeInput = z.infer<typeof accountPasswordChangeSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
