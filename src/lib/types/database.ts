@@ -1,7 +1,7 @@
 export type Stage = "identified" | "connected" | "in_conversation" | "converted" | "lost";
 export type Score = "A+" | "A" | "B" | "C" | "D";
 export type CompanySize = "small" | "medium" | "large";
-export type RunStatus = "running" | "completed" | "failed";
+export type RunStatus = "running" | "completed" | "failed" | "cancelled" | "interrupted";
 
 export interface Company {
   id: string;
@@ -51,6 +51,7 @@ export interface AgentRun {
   leads_found: number;
   leads_approved: number;
   log: AgentLogEntry[];
+  summary: import("./run-summary").RunSummary | Record<string, never>;
   started_at: string;
   finished_at: string | null;
 }

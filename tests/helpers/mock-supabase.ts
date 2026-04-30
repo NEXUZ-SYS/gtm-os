@@ -20,12 +20,15 @@ export interface MockSupabaseOptions {
 export function mockSupabaseClient(opts: MockSupabaseOptions = {}) {
   const { user = null, tables = {} } = opts;
 
-  function makeChain(tableName: string) {
+  // Pragmatic typing for the chainable proxy. Test helper — `any` is acceptable
+  // here in exchange for a permissive API that callers can use without ceremony.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function makeChain(tableName: string): any {
     const result = tables[tableName];
     const value = typeof result === 'function' ? result : () => result ?? { data: null, error: null };
 
     const handler: ProxyHandler<object> = {
-      get(_target, prop: string) {
+      get(_target, prop: string | symbol) {
         if (prop === 'then') {
           // makes the chain awaitable
           return (resolve: (v: QueryResult) => void) => resolve(value(undefined));
