@@ -1,7 +1,8 @@
 import { AgentStateType } from "../state";
 import { createClient } from "@supabase/supabase-js";
+import { withCancellation } from "../with-cancellation";
 
-export async function createLead(
+async function createLeadInner(
   state: AgentStateType
 ): Promise<Partial<AgentStateType>> {
   const log = { step: "create_lead", message: "", timestamp: new Date().toISOString() };
@@ -102,3 +103,5 @@ export async function createLead(
     };
   }
 }
+
+export const createLead = withCancellation("create_lead", createLeadInner);

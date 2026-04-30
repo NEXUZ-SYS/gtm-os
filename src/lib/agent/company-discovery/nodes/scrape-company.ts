@@ -1,5 +1,6 @@
 import { CompanyDiscoveryStateType } from "../state";
 import { createClient } from "@supabase/supabase-js";
+import { withCancellation } from "../../with-cancellation";
 
 const FIRECRAWL_URL = process.env.FIRECRAWL_URL ?? "https://api.firecrawl.dev";
 const FIRECRAWL_API_KEY = process.env.FIRECRAWL_API_KEY ?? "";
@@ -43,7 +44,7 @@ async function isRejectedCompany(userId: string, domain: string, title: string):
   return !!rejectedProspect;
 }
 
-export async function scrapeCompany(
+async function scrapeCompanyInner(
   state: CompanyDiscoveryStateType
 ): Promise<Partial<CompanyDiscoveryStateType>> {
   const log = { step: "scrape_company", message: "", timestamp: new Date().toISOString() };
@@ -138,3 +139,5 @@ export async function scrapeCompany(
     };
   }
 }
+
+export const scrapeCompany = withCancellation("scrape_company", scrapeCompanyInner);

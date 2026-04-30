@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { CompanyDiscoveryStateType } from "../state";
 import { callClaudeJSON } from "@/lib/claude-cli";
+import { withCancellation } from "../../with-cancellation";
 
 const triageSchema = z.object({
   approved: z.array(z.number()),
 });
 
-export async function triageSnippets(
+async function triageSnippetsInner(
   state: CompanyDiscoveryStateType
 ): Promise<Partial<CompanyDiscoveryStateType>> {
   const log = { step: "triage_snippets", message: "", timestamp: new Date().toISOString() };
@@ -66,3 +67,5 @@ If none are companies, return: {"approved": []}`;
     };
   }
 }
+
+export const triageSnippets = withCancellation("triage_snippets", triageSnippetsInner);

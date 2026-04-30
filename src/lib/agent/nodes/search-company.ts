@@ -1,7 +1,8 @@
 import { googleSearch } from "@/lib/google-search";
 import type { AgentStateType } from "../state";
+import { withCancellation } from "../with-cancellation";
 
-export async function searchCompany(
+async function searchCompanyInner(
   state: AgentStateType
 ): Promise<Partial<AgentStateType>> {
   const sectorTerm = state.companyProfile?.sector ?? "";
@@ -41,3 +42,5 @@ export async function searchCompany(
     ],
   };
 }
+
+export const searchCompany = withCancellation("search_company", searchCompanyInner);

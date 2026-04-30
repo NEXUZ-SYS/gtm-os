@@ -1,5 +1,6 @@
 import { CompanyDiscoveryStateType } from "../state";
 import { createClient } from "@supabase/supabase-js";
+import { withCancellation } from "../../with-cancellation";
 
 interface CompanyAnalysis {
   name: string;
@@ -26,7 +27,7 @@ function extractDomain(url: string): string {
   }
 }
 
-export async function saveCompany(
+async function saveCompanyInner(
   state: CompanyDiscoveryStateType
 ): Promise<Partial<CompanyDiscoveryStateType>> {
   const log = { step: "save_company", message: "", timestamp: new Date().toISOString() };
@@ -155,3 +156,5 @@ export async function saveCompany(
     };
   }
 }
+
+export const saveCompany = withCancellation("save_company", saveCompanyInner);

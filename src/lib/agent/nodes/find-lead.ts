@@ -2,6 +2,7 @@ import { AgentStateType } from "../state";
 import { googleSearch } from "@/lib/google-search";
 import { searchPeople, searchCompanyPeople, LinkedInAuthError, LinkedInLimitError } from "@/lib/linkedin-playwright";
 import { createClient } from "@supabase/supabase-js";
+import { withCancellation } from "../with-cancellation";
 
 function normalizeLinkedInUrl(url: string): string {
   const match = url.match(/linkedin\.com\/in\/([a-zA-Z0-9\-_%]+)/);
@@ -26,7 +27,7 @@ async function loadProcessedUrls(userId: string): Promise<Set<string>> {
   return urls;
 }
 
-export async function findLead(
+async function findLeadInner(
   state: AgentStateType
 ): Promise<Partial<AgentStateType>> {
   const log = { step: "find_lead", message: "", timestamp: new Date().toISOString() };
@@ -228,3 +229,5 @@ export async function findLead(
     };
   }
 }
+
+export const findLead = withCancellation("find_lead", findLeadInner);

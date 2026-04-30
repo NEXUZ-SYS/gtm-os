@@ -1,7 +1,8 @@
 import { AgentStateType } from "../state";
 import { getProfile, LinkedInAuthError, LinkedInLimitError } from "@/lib/linkedin-playwright";
+import { withCancellation } from "../with-cancellation";
 
-export async function validateProfile(
+async function validateProfileInner(
   state: AgentStateType
 ): Promise<Partial<AgentStateType>> {
   const log = { step: "validate_profile", message: "", timestamp: new Date().toISOString() };
@@ -111,3 +112,5 @@ export async function validateProfile(
     };
   }
 }
+
+export const validateProfile = withCancellation("validate_profile", validateProfileInner);

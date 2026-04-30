@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CompanyDiscoveryStateType } from "../state";
 import { callClaudeJSON } from "@/lib/claude-cli";
+import { withCancellation } from "../../with-cancellation";
 
 const analysisSchema = z.object({
   is_company: z.boolean(),
@@ -29,7 +30,7 @@ function extractDomain(url: string): string {
   }
 }
 
-export async function analyzeCompany(
+async function analyzeCompanyInner(
   state: CompanyDiscoveryStateType
 ): Promise<Partial<CompanyDiscoveryStateType>> {
   const log = { step: "analyze_company", message: "", timestamp: new Date().toISOString() };
@@ -122,3 +123,5 @@ Return JSON: {"is_company": bool, "name": "...", "sector": "...", "size": "...",
     };
   }
 }
+
+export const analyzeCompany = withCancellation("analyze_company", analyzeCompanyInner);

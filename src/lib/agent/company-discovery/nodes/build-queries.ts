@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { CompanyDiscoveryStateType } from "../state";
 import { callClaudeJSON } from "@/lib/claude-cli";
+import { withCancellation } from "../../with-cancellation";
 
 const queriesSchema = z.object({
   queries: z.array(z.string()).min(1).max(10),
 });
 
-export async function buildQueries(
+async function buildQueriesInner(
   state: CompanyDiscoveryStateType
 ): Promise<Partial<CompanyDiscoveryStateType>> {
   const log = { step: "build_queries", message: "", timestamp: new Date().toISOString() };
@@ -82,3 +83,5 @@ Return JSON: {"queries": ["query1", "query2", ...]}`;
     };
   }
 }
+
+export const buildQueries = withCancellation("build_queries", buildQueriesInner);

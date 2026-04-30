@@ -1,6 +1,7 @@
 import { CompanyDiscoveryStateType } from "../state";
 import { googleSearch } from "@/lib/google-search";
 import { createClient } from "@supabase/supabase-js";
+import { withCancellation } from "../../with-cancellation";
 
 const BLOCKED_DOMAINS = [
   "linkedin.com",
@@ -47,7 +48,7 @@ async function getExistingDomains(userId: string): Promise<Set<string>> {
   }
 }
 
-export async function searchCompanies(
+async function searchCompaniesInner(
   state: CompanyDiscoveryStateType
 ): Promise<Partial<CompanyDiscoveryStateType>> {
   const log = { step: "search_companies", message: "", timestamp: new Date().toISOString() };
@@ -104,3 +105,5 @@ export async function searchCompanies(
     };
   }
 }
+
+export const searchCompanies = withCancellation("search_companies", searchCompaniesInner);

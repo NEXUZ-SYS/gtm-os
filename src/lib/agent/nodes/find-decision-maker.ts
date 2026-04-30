@@ -1,6 +1,7 @@
 import { googleSearch } from "@/lib/google-search";
 import { createClient } from "@supabase/supabase-js";
 import type { AgentStateType } from "../state";
+import { withCancellation } from "../with-cancellation";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -29,7 +30,7 @@ async function getExistingLinkedInUrls(
   return new Set((data ?? []).map((r) => r.linkedin_url as string));
 }
 
-export async function findDecisionMaker(
+async function findDecisionMakerInner(
   state: AgentStateType
 ): Promise<Partial<AgentStateType>> {
   if (!state.currentCompany) {
@@ -95,3 +96,5 @@ export async function findDecisionMaker(
     }],
   };
 }
+
+export const findDecisionMaker = withCancellation("find_decision_maker", findDecisionMakerInner);

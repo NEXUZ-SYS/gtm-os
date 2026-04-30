@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AgentStateType } from "../state";
 import { callClaudeJSON } from "@/lib/claude-cli";
 import { createClient } from "@supabase/supabase-js";
+import { withCancellation } from "../with-cancellation";
 
 const scoreAndEnrichSchema = z.object({
   score: z.object({
@@ -61,7 +62,7 @@ async function fetchCompanyMarkdown(
   return fuzzy?.company_markdown ?? null;
 }
 
-export async function scoreAndEnrich(
+async function scoreAndEnrichInner(
   state: AgentStateType
 ): Promise<Partial<AgentStateType>> {
   const log = { step: "score_and_enrich", message: "", timestamp: new Date().toISOString() };
@@ -177,3 +178,5 @@ Return JSON with:
     };
   }
 }
+
+export const scoreAndEnrich = withCancellation("score_and_enrich", scoreAndEnrichInner);
