@@ -1,4 +1,5 @@
 import { Annotation } from "@langchain/langgraph";
+import type { RunSummary } from "@/lib/types/run-summary";
 
 export const CompanyDiscoveryState = Annotation.Root({
   userId: Annotation<string>(),
@@ -69,6 +70,10 @@ export const CompanyDiscoveryState = Annotation.Root({
   >({
     reducer: (a, b) => [...a, ...b],
     default: () => [],
+  }),
+  summary: Annotation<RunSummary | null>({
+    reducer: (_a, b) => b,
+    default: () => null,
   }),
 });
 
