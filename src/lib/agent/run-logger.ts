@@ -22,3 +22,28 @@ export async function appendLog(runId: string, entries: LogEntry[]): Promise<voi
     throw new Error(`appendLog rpc failed: ${error.message}`);
   }
 }
+
+type CacheEntry = { value: boolean; expiresAt: number };
+const cancelCache = new Map<string, CacheEntry>();
+const CACHE_TTL_MS = 2000;
+
+export async function isCancelled(runId: string): Promise<boolean> {
+  const cached = cancelCache.get(runId);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('agent_runs')
+    .select('status')
+    .eq('id', runId)
+    .single();
+
+  const cancelled = data?.status === 'cancelled';
+  cancelCache.set(runId, { value: cancelled, expiresAt: Date.now() + CACHE_TTL_MS });
+  return cancelled;
+}
+
+/** Test-only: reset the in-memory cache. */
+export function _resetCancelCache(): void {
+  cancelCache.clear();
+}
