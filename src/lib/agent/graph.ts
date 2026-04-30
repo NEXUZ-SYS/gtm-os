@@ -4,6 +4,7 @@ import { findLead } from "./nodes/find-lead";
 import { validateProfile } from "./nodes/validate-profile";
 import { scoreAndEnrich } from "./nodes/score-and-enrich";
 import { createLead } from "./nodes/create-lead";
+import { finalizeProspect } from "./nodes/finalize-prospect";
 import { createClient } from "@supabase/supabase-js";
 
 const MAX_SEARCH_RETRIES = 8;
@@ -31,20 +32,20 @@ function saveRejectedLead(state: AgentStateType, reason: string): void {
   ).then(() => {}, () => {});
 }
 
-function shouldRetryOrStop(state: AgentStateType): "find_lead" | "__end__" {
-  if (state.errorRetries >= MAX_ERROR_RETRIES) return END;
-  if (state.searchRetries >= MAX_SEARCH_RETRIES) return END;
+function shouldRetryOrStop(state: AgentStateType): "find_lead" | "finalize" {
+  if (state.errorRetries >= MAX_ERROR_RETRIES) return "finalize";
+  if (state.searchRetries >= MAX_SEARCH_RETRIES) return "finalize";
   return "find_lead";
 }
 
-function hasCandidate(state: AgentStateType): "validate_profile" | "find_lead" | "__end__" {
-  if (state.errorRetries >= MAX_ERROR_RETRIES) return END;
+function hasCandidate(state: AgentStateType): "validate_profile" | "find_lead" | "finalize" {
+  if (state.errorRetries >= MAX_ERROR_RETRIES) return "finalize";
   if (!state.currentDecisionMaker) return shouldRetryOrStop(state);
   return "validate_profile";
 }
 
-function isValid(state: AgentStateType): "score_and_enrich" | "find_lead" | "__end__" {
-  if (state.errorRetries >= MAX_ERROR_RETRIES) return END;
+function isValid(state: AgentStateType): "score_and_enrich" | "find_lead" | "finalize" {
+  if (state.errorRetries >= MAX_ERROR_RETRIES) return "finalize";
   const v = state.currentValidation;
   // Match validate-profile logic: name + (active OR experience matches ICP) + company matches
   if (v && v.photo && (v.activity || v.experience_match) && v.company_match !== false) return "score_and_enrich";
@@ -52,16 +53,16 @@ function isValid(state: AgentStateType): "score_and_enrich" | "find_lead" | "__e
   return shouldRetryOrStop(state);
 }
 
-function meetsThreshold(state: AgentStateType): "create_lead" | "find_lead" | "__end__" {
-  if (state.errorRetries >= MAX_ERROR_RETRIES) return END;
+function meetsThreshold(state: AgentStateType): "create_lead" | "find_lead" | "finalize" {
+  if (state.errorRetries >= MAX_ERROR_RETRIES) return "finalize";
   const score = state.currentScore?.total ?? 0;
   if (score >= state.minScoreThreshold) return "create_lead";
   saveRejectedLead(state, "low_score");
   return shouldRetryOrStop(state);
 }
 
-function shouldContinue(state: AgentStateType): "find_lead" | "__end__" {
-  if (state.leadsCreated >= state.quantity) return END;
+function shouldContinue(state: AgentStateType): "find_lead" | "finalize" {
+  if (state.leadsCreated >= state.quantity) return "finalize";
   return "find_lead";
 }
 
@@ -71,11 +72,13 @@ export function buildProspectingGraph() {
     .addNode("validate_profile", validateProfile)
     .addNode("score_and_enrich", scoreAndEnrich)
     .addNode("create_lead", createLead)
+    .addNode("finalize", finalizeProspect)
     .addEdge(START, "find_lead")
     .addConditionalEdges("find_lead", hasCandidate)
     .addConditionalEdges("validate_profile", isValid)
     .addConditionalEdges("score_and_enrich", meetsThreshold)
-    .addConditionalEdges("create_lead", shouldContinue);
+    .addConditionalEdges("create_lead", shouldContinue)
+    .addEdge("finalize", END);
 
   return graph.compile();
 }
