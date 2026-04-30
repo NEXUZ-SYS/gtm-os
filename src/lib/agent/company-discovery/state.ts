@@ -2,6 +2,7 @@ import { Annotation } from "@langchain/langgraph";
 import type { RunSummary } from "@/lib/types/run-summary";
 
 export const CompanyDiscoveryState = Annotation.Root({
+  runId: Annotation<string>(),
   userId: Annotation<string>(),
   sector: Annotation<string>(),
   region: Annotation<string>(),
