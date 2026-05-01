@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog";
@@ -13,6 +13,8 @@ import {
 import { Plus, X, Loader2, AlertCircle, CheckCircle2, Trash2 } from "lucide-react";
 import { saveLinkedinLeads } from "@/app/(app)/contacts/actions";
 import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import type { LogEntry } from "@/lib/agent/run-logger";
 
 interface LinkedinLeadsModalProps {
   open: boolean;
@@ -49,6 +51,67 @@ function getScoreBadgeClasses(score: string): string {
 }
 
 const LINKEDIN_URL_REGEX = /linkedin\.com\/in\//;
+const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled", "interrupted"]);
+
+const ERROR_STEPS = new Set([
+  "scrape-error",
+  "scrape-empty",
+  "score-error",
+  "auth-error",
+  "rate-limit",
+]);
+
+/**
+ * Reduce a log entry into a LeadResult patch keyed by index. Returns null if
+ * the entry is not row-relevant (e.g. `start`, `finalize`).
+ */
+function entryToPatch(entry: LogEntry): { index: number; patch: Partial<LeadResult> & { url?: string } } | null {
+  const data = entry.data as Record<string, unknown> | undefined;
+  const index = typeof data?.index === "number" ? data.index : -1;
+  if (index < 0) return null;
+  const url = typeof data?.url === "string" ? data.url : undefined;
+
+  if (entry.step === "processing") {
+    return { index, patch: { status: "processing", url } };
+  }
+  if (entry.step === "duplicate") {
+    return {
+      index,
+      patch: {
+        status: "duplicate",
+        url,
+        error: typeof data?.error === "string" ? data.error : "Lead duplicado",
+      },
+    };
+  }
+  if (ERROR_STEPS.has(entry.step)) {
+    return {
+      index,
+      patch: {
+        status: "error",
+        url,
+        error: typeof data?.error === "string" ? data.error : entry.message,
+      },
+    };
+  }
+  if (entry.step === "score-success" && data) {
+    const previewData: LeadResult["data"] = {
+      name: String(data.name ?? ""),
+      role: String(data.role ?? ""),
+      company_name: String(data.company_name ?? ""),
+      linkedin_url: String(data.linkedin_url ?? url ?? ""),
+      score: String(data.score ?? "C"),
+      score_total: typeof data.score_total === "number" ? data.score_total : 0,
+      email: data.email == null ? null : String(data.email),
+      phone: data.phone == null ? null : String(data.phone),
+      connections: typeof data.connections === "number" ? data.connections : 0,
+      about: String(data.about ?? ""),
+      message: String(data.message ?? ""),
+    };
+    return { index, patch: { status: "success", url, data: previewData } };
+  }
+  return null;
+}
 
 export function LinkedinLeadsModal({ open, onOpenChange }: LinkedinLeadsModalProps) {
   const router = useRouter();
@@ -57,6 +120,10 @@ export function LinkedinLeadsModal({ open, onOpenChange }: LinkedinLeadsModalPro
   const [phase, setPhase] = useState<"input" | "processing" | "preview">("input");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [runId, setRunId] = useState<string | null>(null);
+  // Tracks how much of agent_runs.log we've already projected into `results`,
+  // so duplicate/late UPDATE payloads don't re-apply old entries.
+  const consumedLengthRef = useRef(0);
 
   function addUrlInput() {
     if (urls.length >= 10) return;
@@ -76,87 +143,114 @@ export function LinkedinLeadsModal({ open, onOpenChange }: LinkedinLeadsModalPro
 
   const validUrls = urls.filter((u) => u.trim() && LINKEDIN_URL_REGEX.test(u));
 
+  // Apply a new slice of log entries to `results`, merging by index.
+  const applyEntries = useCallback((entries: LogEntry[]) => {
+    setResults((prev) => {
+      const next = [...prev];
+      for (const entry of entries) {
+        const projected = entryToPatch(entry);
+        if (!projected) continue;
+        const { index, patch } = projected;
+        if (index >= next.length) continue;
+        next[index] = { ...next[index], ...patch };
+      }
+      return next;
+    });
+  }, []);
+
   const startProcessing = useCallback(async () => {
     if (validUrls.length === 0) return;
     setError(null);
     setPhase("processing");
+    consumedLengthRef.current = 0;
 
-    const initial: LeadResult[] = validUrls.map((url) => ({
-      url: url.trim(),
-      status: "pending",
-    }));
+    const cleaned = validUrls.map((u) => u.trim());
+    const initial: LeadResult[] = cleaned.map((url) => ({ url, status: "pending" }));
     setResults(initial);
 
     try {
       const response = await fetch("/api/leads/from-linkedin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ urls: validUrls.map((u) => u.trim()) }),
+        body: JSON.stringify({ urls: cleaned }),
       });
 
       if (!response.ok) {
-        const err = await response.json().catch(() => ({ error: "Erro no servidor" }));
-        setError(err.error || "Erro no servidor");
+        const text = await response.text().catch(() => "Erro no servidor");
+        setError(text || "Erro no servidor");
         setPhase("input");
         return;
       }
 
-      const reader = response.body!.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          const dataLine = line.replace(/^data: /, "").trim();
-          if (!dataLine) continue;
-
-          try {
-            const event = JSON.parse(dataLine);
-
-            if (event.type === "processing") {
-              setResults((prev) => prev.map((r, i) =>
-                i === event.index ? { ...r, status: "processing" } : r
-              ));
-            }
-
-            if (event.type === "result") {
-              setResults((prev) => prev.map((r, i) =>
-                i === event.index ? {
-                  url: event.url,
-                  status: event.status,
-                  error: event.error,
-                  data: event.data,
-                } : r
-              ));
-            }
-
-            if (event.type === "done") {
-              setPhase("preview");
-            }
-
-            if (event.type === "error") {
-              setError(event.error);
-              setPhase("preview");
-            }
-          } catch {
-            // Skip malformed JSON
-          }
-        }
+      const json = (await response.json().catch(() => null)) as { runId?: string } | null;
+      if (!json?.runId) {
+        setError("Resposta inválida do servidor");
+        setPhase("input");
+        return;
       }
-
-      setPhase("preview");
+      setRunId(json.runId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro de conexao");
       setPhase("input");
     }
   }, [validUrls]);
+
+  // Realtime subscription: hydrate `results` from agent_runs.log as the
+  // pipeline progresses, then transition to preview on terminal status.
+  useEffect(() => {
+    if (!runId) return;
+    let cancelled = false;
+    const supabase = createClient();
+
+    // Apply (status?, log?) snapshot — used both for the initial backfill
+    // read and for each Realtime UPDATE. Length-guarded so out-of-order or
+    // duplicate events never re-apply old entries.
+    const applySnapshot = (snapshot: { log?: LogEntry[] | null; status?: string | null }) => {
+      const log = snapshot.log ?? [];
+      if (log.length > consumedLengthRef.current) {
+        const fresh = log.slice(consumedLengthRef.current);
+        consumedLengthRef.current = log.length;
+        applyEntries(fresh);
+      }
+      if (snapshot.status && TERMINAL_STATUSES.has(snapshot.status)) {
+        setPhase("preview");
+        if (snapshot.status === "failed") {
+          setError("A execução falhou. Veja os erros abaixo.");
+        }
+      }
+    };
+
+    const channel = supabase
+      .channel(`linkedin-run:${runId}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "agent_runs", filter: `id=eq.${runId}` },
+        (payload) => {
+          const next = payload.new as { log?: LogEntry[]; status?: string };
+          applySnapshot(next);
+        },
+      )
+      .subscribe();
+
+    // Backfill: between POST returning {runId} and the channel actually
+    // subscribing there is a race window where short pipelines (e.g. dedup
+    // hits return in <100ms) can finalize before any UPDATE reaches us.
+    // A one-shot SELECT after subscribe catches anything we missed.
+    void supabase
+      .from("agent_runs")
+      .select("log, status")
+      .eq("id", runId)
+      .single()
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        applySnapshot(data as { log?: LogEntry[] | null; status?: string | null });
+      });
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
+  }, [runId, applyEntries]);
 
   function removeResult(index: number) {
     setResults((prev) => prev.filter((_, i) => i !== index));
@@ -205,6 +299,8 @@ export function LinkedinLeadsModal({ open, onOpenChange }: LinkedinLeadsModalPro
     setResults([]);
     setPhase("input");
     setError(null);
+    setRunId(null);
+    consumedLengthRef.current = 0;
     onOpenChange(false);
   }
 

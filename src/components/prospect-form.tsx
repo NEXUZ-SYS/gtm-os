@@ -13,8 +13,11 @@ import { getCompanyProfile, addTargetRole } from "@/app/(app)/settings/actions";
 import { Plus } from "lucide-react";
 
 interface ProspectFormProps {
-  onStart: (stream: ReadableStream, controller: AbortController) => void;
+  /** Called once the backend accepts the run with `202 { runId }`. */
+  onStart: (runId: string) => void;
   onSubmitting?: () => void;
+  /** Called when POST fails before a runId is returned. */
+  onError?: (message: string) => void;
   isRunning: boolean;
 }
 
@@ -32,7 +35,7 @@ function scoreBadgeClass(score: number): string {
   return "bg-red-100 text-red-700";
 }
 
-export function ProspectForm({ onStart, onSubmitting, isRunning }: ProspectFormProps) {
+export function ProspectForm({ onStart, onSubmitting, onError, isRunning }: ProspectFormProps) {
   const [method, setMethod] = useState<"full" | "linkedin_direct">("full");
   const [quantity, setQuantity] = useState(5);
   const [minScore, setMinScore] = useState(70);
@@ -152,16 +155,28 @@ export function ProspectForm({ onStart, onSubmitting, isRunning }: ProspectFormP
       min_score_threshold: minScore,
     };
 
-    const controller = new AbortController();
-    const response = await fetch("/api/prospect", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
+    try {
+      const response = await fetch("/api/prospect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
 
-    if (!response.ok || !response.body) return;
-    onStart(response.body, controller);
+      if (!response.ok) {
+        const message = await response.text().catch(() => "Erro ao iniciar prospecção");
+        onError?.(message || "Erro ao iniciar prospecção");
+        return;
+      }
+
+      const json = (await response.json().catch(() => null)) as { runId?: string } | null;
+      if (!json?.runId) {
+        onError?.("Resposta inválida do servidor");
+        return;
+      }
+      onStart(json.runId);
+    } catch (err) {
+      onError?.(err instanceof Error ? err.message : "Erro de conexão");
+    }
   }
 
   const allSelected = filteredCompanies.length > 0 && filteredCompanies.every((c) => selectedIds.has(c.id));

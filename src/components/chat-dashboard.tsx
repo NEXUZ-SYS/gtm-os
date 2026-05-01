@@ -103,11 +103,13 @@ export function ChatDashboard({
   // Running state
   const [isRunning, setIsRunning] = useState(false);
   const [logEntries, setLogEntries] = useState<LogEntry[]>([]);
-  const logEntriesRef = useRef<LogEntry[]>([]);
-  const abortRef = useRef<AbortController | null>(null);
-  const readerRef = useRef<ReadableStreamDefaultReader | null>(null);
+  // Cleanup for the active Realtime subscription (returned by supabase.removeChannel).
+  const channelCleanupRef = useRef<(() => void) | null>(null);
   const foundCountRef = useRef(0);
   const runIdRef = useRef<string | null>(null);
+  // Tracks how much of agent_runs.log we've already projected so duplicate
+  // payloads don't double-count completed leads/companies.
+  const consumedLogLengthRef = useRef(0);
   const [showLoginModal, setShowLoginModal] = useState(false);
 
   // Company discovery config
@@ -135,11 +137,6 @@ export function ChatDashboard({
   // Results tracking
   const [resultsCount, setResultsCount] = useState(0);
   const [runType, setRunType] = useState<"leads" | "companies">("leads");
-
-  // Keep logEntriesRef in sync for cancel handler
-  useEffect(() => {
-    logEntriesRef.current = logEntries;
-  }, [logEntries]);
 
   // Auto-scroll
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -422,85 +419,91 @@ export function ChatDashboard({
   }
 
   // -------------------------------------------------------------------------
-  // SSE streaming (shared logic)
+  // Realtime streaming (postgres_changes on agent_runs)
   // -------------------------------------------------------------------------
 
   const handleStreamComplete = useCallback((count: number) => {
     setIsRunning(false);
-    abortRef.current = null;
     setResultsCount(count);
     setState("results");
+    if (channelCleanupRef.current) {
+      channelCleanupRef.current();
+      channelCleanupRef.current = null;
+    }
   }, []);
 
-  function processSSE(stream: ReadableStream, type: "leads" | "companies") {
-    const reader = stream.getReader();
-    readerRef.current = reader;
-    const decoder = new TextDecoder();
+  /**
+   * Subscribe to agent_runs UPDATEs for this run id and project log entries
+   * + status into local state. Mirrors the legacy SSE shape: each new log
+   * entry of step `create_lead` (leads) or `save_company` (companies) bumps
+   * the counter shown in the results screen.
+   */
+  function subscribeToRun(currentRunId: string, type: "leads" | "companies") {
     foundCountRef.current = 0;
-    runIdRef.current = null;
+    consumedLogLengthRef.current = 0;
+    runIdRef.current = currentRunId;
     let foundCount = 0;
 
-    async function read() {
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
+    const supabase = createClient();
 
-          const text = decoder.decode(value);
-          const lines = text.split("\n").filter((l) => l.startsWith("data: "));
-
-          for (const line of lines) {
-            const json = JSON.parse(line.replace("data: ", ""));
-            if (json.runId) {
-              runIdRef.current = json.runId;
-              continue;
-            }
-            if (json.done) {
-              handleStreamComplete(foundCount);
-              return;
-            }
-            if (json.error) {
-              setLogEntries((prev) => [
-                ...prev,
-                { step: "error", message: json.error, timestamp: new Date().toISOString() },
-              ]);
-              handleStreamComplete(foundCount);
-              return;
-            }
-            const nodeData = Object.values(json)[0] as Record<string, unknown> | undefined;
-            if (nodeData?.log) {
-              const logs = nodeData.log as LogEntry[];
-              setLogEntries((prev) => [...prev, ...logs]);
-              if (logs.some((l) => l.step === "linkedin_auth_required")) {
-                setShowLoginModal(true);
-              }
-              // Count created leads or saved companies
-              for (const log of logs) {
-                if (
-                  (type === "leads" && log.step === "create_lead") ||
-                  (type === "companies" && log.step === "save_company")
-                ) {
-                  foundCount += 1;
-                  foundCountRef.current = foundCount;
-                }
-              }
-            }
+    const applySnapshot = (snapshot: { log?: LogEntry[] | null; status?: string | null }) => {
+      const log = snapshot.log ?? [];
+      if (log.length > consumedLogLengthRef.current) {
+        const fresh = log.slice(consumedLogLengthRef.current);
+        consumedLogLengthRef.current = log.length;
+        setLogEntries((prev) => [...prev, ...fresh]);
+        if (fresh.some((l) => l.step === "linkedin_auth_required")) {
+          setShowLoginModal(true);
+        }
+        for (const entry of fresh) {
+          if (
+            (type === "leads" && entry.step === "create_lead") ||
+            (type === "companies" && entry.step === "save_company")
+          ) {
+            foundCount += 1;
+            foundCountRef.current = foundCount;
           }
         }
-      } catch {
-        // Reader cancelled
-      } finally {
-        readerRef.current = null;
       }
-    }
+      if (
+        snapshot.status === "completed" ||
+        snapshot.status === "failed" ||
+        snapshot.status === "cancelled" ||
+        snapshot.status === "interrupted"
+      ) {
+        handleStreamComplete(foundCount);
+      }
+    };
 
-    read();
+    const channel = supabase
+      .channel(`run:${currentRunId}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "agent_runs", filter: `id=eq.${currentRunId}` },
+        (payload) => {
+          const next = payload.new as { log?: LogEntry[]; status?: string };
+          applySnapshot(next);
+        },
+      )
+      .subscribe();
+
+    // Backfill: catch any UPDATEs landed between POST and subscribe.
+    void supabase
+      .from("agent_runs")
+      .select("log, status")
+      .eq("id", currentRunId)
+      .single()
+      .then(({ data }) => {
+        if (!data) return;
+        applySnapshot(data as { log?: LogEntry[] | null; status?: string | null });
+      });
+
+    channelCleanupRef.current = () => {
+      supabase.removeChannel(channel);
+    };
   }
 
   async function startCompanyDiscovery(sector: string, region: string, quantity: number) {
-    const controller = new AbortController();
-    abortRef.current = controller;
-
     try {
       const response = await fetch("/api/companies/discover", {
         method: "POST",
@@ -512,16 +515,22 @@ export function ChatDashboard({
           keywords: cdKeywords.split(",").map((k) => k.trim()).filter(Boolean),
           quantity,
         }),
-        signal: controller.signal,
       });
 
-      if (!response.ok || !response.body) {
+      if (!response.ok) {
         addAgentMessage("Erro ao iniciar busca de empresas.");
         handleStreamComplete(0);
         return;
       }
 
-      processSSE(response.body, "companies");
+      const json = (await response.json().catch(() => null)) as { runId?: string } | null;
+      if (!json?.runId) {
+        addAgentMessage("Resposta inválida do servidor.");
+        handleStreamComplete(0);
+        return;
+      }
+
+      subscribeToRun(json.runId, "companies");
     } catch {
       addAgentMessage("Erro de conexao.");
       handleStreamComplete(0);
@@ -545,9 +554,6 @@ export function ChatDashboard({
     roles: string[],
     minScore: number,
   ) {
-    const controller = new AbortController();
-    abortRef.current = controller;
-
     try {
       const response = await fetch("/api/prospect", {
         method: "POST",
@@ -559,16 +565,22 @@ export function ChatDashboard({
           target_roles: roles,
           min_score_threshold: minScore,
         }),
-        signal: controller.signal,
       });
 
-      if (!response.ok || !response.body) {
+      if (!response.ok) {
         addAgentMessage("Erro ao iniciar prospeccao.");
         handleStreamComplete(0);
         return;
       }
 
-      processSSE(response.body, "leads");
+      const json = (await response.json().catch(() => null)) as { runId?: string } | null;
+      if (!json?.runId) {
+        addAgentMessage("Resposta inválida do servidor.");
+        handleStreamComplete(0);
+        return;
+      }
+
+      subscribeToRun(json.runId, "leads");
     } catch {
       addAgentMessage("Erro de conexao.");
       handleStreamComplete(0);
@@ -586,31 +598,30 @@ export function ChatDashboard({
   }
 
   function handleCancel() {
-    if (readerRef.current) {
-      readerRef.current.cancel();
-      readerRef.current = null;
-    }
-    if (abortRef.current) {
-      abortRef.current.abort();
-      abortRef.current = null;
-    }
+    const id = runIdRef.current;
+    // Optimistic UI update; the Realtime subscription will receive the
+    // canonical 'cancelled' status from the server-side update below and
+    // call handleStreamComplete on its own. We also set state here so the
+    // user sees immediate feedback.
     const cancelEntry = { step: "cancelled", message: "Operacao cancelada pelo usuario", timestamp: new Date().toISOString() };
     setLogEntries((prev) => [...prev, cancelEntry]);
     setIsRunning(false);
     setResultsCount(foundCountRef.current);
     setState("results");
 
-    // Update agent_run in DB (server handler may not complete after abort)
-    if (runIdRef.current) {
-      const cancelLog = [...logEntriesRef.current, cancelEntry];
-      const supabase = createClient();
-      supabase.from("agent_runs").update({
-        status: "cancelled",
-        finished_at: new Date().toISOString(),
-        log: cancelLog,
-      }).eq("id", runIdRef.current).then(() => {
-        runIdRef.current = null;
-      });
+    if (channelCleanupRef.current) {
+      channelCleanupRef.current();
+      channelCleanupRef.current = null;
+    }
+
+    if (id) {
+      // Cancel via dedicated endpoint (handles in-memory abort + DB update +
+      // ownership/auth checks). Best-effort: backend is the source of truth.
+      fetch(`/api/runs/${id}/cancel`, { method: "POST" })
+        .catch(() => undefined)
+        .finally(() => {
+          runIdRef.current = null;
+        });
     }
   }
 

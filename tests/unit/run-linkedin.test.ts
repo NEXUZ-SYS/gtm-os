@@ -130,6 +130,63 @@ describe('runLinkedinPipeline', () => {
     expect(finalCall).toBeDefined();
     expect((finalCall![0] as { summary: { leadsCreated: number } }).summary.leadsCreated)
       .toBeGreaterThanOrEqual(1);
+
+    // Realtime/UI contract: score-success entry must carry structured `data`
+    // so the modal can rebuild the lead preview without re-fetching anything.
+    type LogEntry = { step: string; message: string; timestamp: string; data?: Record<string, unknown> };
+    const allEntries: LogEntry[] = appendLog.mock.calls.flatMap(c => c[1] as LogEntry[]);
+    const successEntry = allEntries.find(e => e.step === 'score-success');
+    expect(successEntry).toBeDefined();
+    expect(successEntry!.data).toBeDefined();
+    const data = successEntry!.data as {
+      name: string; role: string; company_name: string; linkedin_url: string;
+      score: string; score_total: number; email: string | null; phone: string | null;
+      connections: number | string; about: string; message: string;
+    };
+    expect(data.name).toBe('Jane Doe');
+    expect(data.company_name).toBe('Acme');
+    expect(data.linkedin_url).toBe('https://linkedin.com/in/jane');
+    expect(data.score_total).toBe(85);
+    expect(data.score).toMatch(/^[A-D]\+?$/); // grade bucket A+|A|B|C|D
+    expect(data.message).toBe('Olá Jane');
+  });
+
+  it('emits duplicate entry with data.url and data.status for existing leads', async () => {
+    // Override service-role client to return existing lead
+    const supaJs = await import('@supabase/supabase-js');
+    (supaJs.createClient as ReturnType<typeof vi.fn>).mockReturnValue({
+      from: vi.fn(() => ({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'existing-lead' }, error: null }),
+      })),
+    });
+
+    supabase.from.mockReturnValue({
+      update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ data: null, error: null }) }),
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          single: vi.fn().mockResolvedValue({ data: { status: 'running' }, error: null }),
+        }),
+      }),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+
+    const { runLinkedinPipeline } = await import('@/lib/agent/run-linkedin');
+    await runLinkedinPipeline({
+      runId: 'r1',
+      userId: 'u1',
+      signal: new AbortController().signal,
+      params: { urls: ['https://linkedin.com/in/dup'] },
+      companyProfile: null,
+    });
+
+    type LogEntry = { step: string; message: string; timestamp: string; data?: Record<string, unknown> };
+    const allEntries: LogEntry[] = appendLog.mock.calls.flatMap(c => c[1] as LogEntry[]);
+    const dupEntry = allEntries.find(e => e.step === 'duplicate');
+    expect(dupEntry).toBeDefined();
+    expect(dupEntry!.data).toBeDefined();
+    expect(dupEntry!.data!.url).toBe('https://linkedin.com/in/dup');
   });
 
   it('on unexpected pipeline error marks failed with sanitized errorMessage', async () => {

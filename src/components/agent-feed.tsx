@@ -1,100 +1,115 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Square } from "lucide-react";
 import { LinkedInLoginModal } from "@/components/linkedin-login-modal";
 import { stepConfig, defaultStepConfig } from "@/lib/agent/step-config";
-
-interface LogEntry {
-  step: string;
-  message: string;
-  timestamp: string;
-}
+import { createClient } from "@/lib/supabase/client";
+import type { LogEntry } from "@/lib/agent/run-logger";
 
 interface AgentFeedProps {
-  stream: ReadableStream | null;
+  /**
+   * Run id returned by `/api/prospect` etc. (HTTP `202 { runId }`). When null,
+   * the feed sits idle waiting for the parent to start a run.
+   */
+  runId: string | null;
   isRunning: boolean;
+  initialLog?: LogEntry[];
   onComplete: () => void;
+  /** Optional pre-cancel hook (UI-only, e.g. local cleanup). */
   onCancel?: () => void;
 }
 
-export function AgentFeed({ stream, isRunning, onComplete, onCancel }: AgentFeedProps) {
-  const [entries, setEntries] = useState<LogEntry[]>([]);
-  const readerRef = useRef<ReadableStreamDefaultReader | null>(null);
-  const [showLoginModal, setShowLoginModal] = useState(false);
+const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled", "interrupted"]);
 
-  function handleCancel() {
-    // Cancel reader FIRST so it doesn't see the AbortError from fetch
-    if (readerRef.current) {
-      readerRef.current.cancel();
-      readerRef.current = null;
-    }
-    // Then abort the fetch — signals the server to stop the pipeline
+export function AgentFeed({ runId, isRunning, initialLog = [], onComplete, onCancel }: AgentFeedProps) {
+  const [entries, setEntries] = useState<LogEntry[]>(initialLog);
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  // Track the log length we've already rendered so we can compute the diff
+  // from each Realtime payload without re-rendering historical entries.
+  const lastLengthRef = useRef(initialLog.length);
+
+  const handleCancel = useCallback(async () => {
+    if (!runId) return;
     onCancel?.();
-    setEntries((prev) => [
-      ...prev,
-      { step: "cancelled", message: "Prospecção cancelada pelo usuário", timestamp: new Date().toISOString() },
-    ]);
-    onComplete();
-  }
+    try {
+      await fetch(`/api/runs/${runId}/cancel`, { method: "POST" });
+    } catch {
+      // Server-side state still owns the source of truth; if cancel fails the
+      // pipeline will eventually finalize on its own.
+    }
+  }, [runId, onCancel]);
 
   useEffect(() => {
-    if (!stream) return;
-
-    setEntries([]);
-    const reader = stream.getReader();
-    readerRef.current = reader;
-    const decoder = new TextDecoder();
-
-    async function read() {
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          const text = decoder.decode(value);
-          const lines = text.split("\n").filter((l) => l.startsWith("data: "));
-
-          for (const line of lines) {
-            const json = JSON.parse(line.replace("data: ", ""));
-            if (json.done) {
-              onComplete();
-              return;
-            }
-            if (json.error) {
-              setEntries((prev) => [...prev, { step: "error", message: json.error, timestamp: new Date().toISOString() }]);
-              onComplete();
-              return;
-            }
-            // Extract log entries from graph events
-            const nodeData = Object.values(json)[0] as Record<string, unknown> | undefined;
-            if (nodeData?.log) {
-              const logs = nodeData.log as LogEntry[];
-              setEntries((prev) => [...prev, ...logs]);
-              if (logs.some((l) => l.step === "linkedin_auth_required")) {
-                setShowLoginModal(true);
-              }
-            }
-          }
-        }
-      } catch {
-        // Reader was cancelled
-      } finally {
-        readerRef.current = null;
-      }
+    if (!runId) {
+      setEntries([]);
+      lastLengthRef.current = 0;
+      return;
     }
 
-    read();
-  }, [stream, onComplete]);
+    // Reset for new run
+    setEntries(initialLog);
+    lastLengthRef.current = initialLog.length;
+    setShowLoginModal(false);
+
+    let cancelled = false;
+    const supabase = createClient();
+
+    const applySnapshot = (snapshot: { log?: LogEntry[] | null; status?: string | null }) => {
+      const log = snapshot.log ?? [];
+      if (log.length > lastLengthRef.current) {
+        const fresh = log.slice(lastLengthRef.current);
+        lastLengthRef.current = log.length;
+        setEntries((prev) => [...prev, ...fresh]);
+        if (fresh.some((l) => l.step === "linkedin_auth_required")) {
+          setShowLoginModal(true);
+        }
+      }
+      if (snapshot.status && TERMINAL_STATUSES.has(snapshot.status)) {
+        onComplete();
+      }
+    };
+
+    const channel = supabase
+      .channel(`run:${runId}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "agent_runs", filter: `id=eq.${runId}` },
+        (payload) => {
+          const next = payload.new as { log?: LogEntry[]; status?: string };
+          applySnapshot(next);
+        },
+      )
+      .subscribe();
+
+    // Backfill any UPDATEs that landed between POST returning {runId} and
+    // this subscription becoming active.
+    void supabase
+      .from("agent_runs")
+      .select("log, status")
+      .eq("id", runId)
+      .single()
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        applySnapshot(data as { log?: LogEntry[] | null; status?: string | null });
+      });
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
+    // initialLog is treated as a per-runId baseline; intentionally not in deps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runId, onComplete]);
 
   return (
     <Card className="rounded-xl shadow-sm border-slate-200">
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle>Progresso do Agente</CardTitle>
-        {isRunning && (
+        {isRunning && runId && (
           <Button variant="destructive" size="sm" onClick={handleCancel}>
             <Square className="mr-2 h-3 w-3 fill-current" />
             Cancelar

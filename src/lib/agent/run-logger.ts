@@ -4,6 +4,16 @@ export type LogEntry = {
   step: string;
   message: string;
   timestamp: string;
+  /**
+   * Optional structured payload for entries that need to carry data beyond
+   * step/message (e.g. linkedin pipeline emits `{ profile, score, message }`
+   * on `score-success` so the UI modal can rebuild the lead preview from
+   * Realtime events).
+   *
+   * Keep payloads small — Realtime broadcasts the entire log array on each
+   * UPDATE (~256KB ceiling).
+   */
+  data?: Record<string, unknown>;
 };
 
 /**

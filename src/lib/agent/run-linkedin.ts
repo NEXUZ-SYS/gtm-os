@@ -36,6 +36,15 @@ const scoreResultSchema = z.object({
   message: z.string(),
 });
 
+/** Map raw 0-100 score to letter grade bucket (matches legacy SSE route). */
+function totalToGrade(total: number): string {
+  if (total >= 80) return 'A+';
+  if (total >= 65) return 'A';
+  if (total >= 50) return 'B';
+  if (total >= 35) return 'C';
+  return 'D';
+}
+
 export interface RunLinkedinInput {
   runId: string;
   userId: string;
@@ -84,6 +93,8 @@ export async function runLinkedinPipeline(input: RunLinkedinInput): Promise<void
         step: 'processing',
         message: `Processando ${i + 1}/${params.urls.length}: ${url}`,
         timestamp: new Date().toISOString(),
+        // index/url so the modal can mark the matching row as "processing"
+        data: { index: i, url },
       }]);
 
       // --- Dedup: existing lead ---
@@ -98,6 +109,7 @@ export async function runLinkedinPipeline(input: RunLinkedinInput): Promise<void
           step: 'duplicate',
           message: 'Lead já existe na base',
           timestamp: new Date().toISOString(),
+          data: { index: i, url, error: 'Lead já existe na base' },
         }]);
         continue;
       }
@@ -114,6 +126,7 @@ export async function runLinkedinPipeline(input: RunLinkedinInput): Promise<void
           step: 'duplicate',
           message: 'Lead já foi rejeitado anteriormente',
           timestamp: new Date().toISOString(),
+          data: { index: i, url, error: 'Lead já foi rejeitado anteriormente' },
         }]);
         continue;
       }
@@ -129,6 +142,7 @@ export async function runLinkedinPipeline(input: RunLinkedinInput): Promise<void
             step: 'auth-error',
             message: 'LinkedIn session expired - faça login novamente',
             timestamp: new Date().toISOString(),
+            data: { index: i, url, error: 'LinkedIn session expired - faça login novamente' },
           }]);
           // Auth wall: stop processing additional URLs in this run.
           break;
@@ -138,6 +152,7 @@ export async function runLinkedinPipeline(input: RunLinkedinInput): Promise<void
             step: 'rate-limit',
             message: err.message,
             timestamp: new Date().toISOString(),
+            data: { index: i, url, error: err.message },
           }]);
           break;
         }
@@ -146,6 +161,7 @@ export async function runLinkedinPipeline(input: RunLinkedinInput): Promise<void
           step: 'scrape-error',
           message: errorMsg,
           timestamp: new Date().toISOString(),
+          data: { index: i, url, error: errorMsg },
         }]);
         continue;
       }
@@ -155,6 +171,7 @@ export async function runLinkedinPipeline(input: RunLinkedinInput): Promise<void
           step: 'scrape-empty',
           message: 'Perfil não encontrado ou sem dados',
           timestamp: new Date().toISOString(),
+          data: { index: i, url, error: 'Perfil não encontrado ou sem dados' },
         }]);
         continue;
       }
@@ -200,10 +217,33 @@ Retorne JSON: { "score": { "total": number, "dimensions": { "company_fit": numbe
           model: 'sonnet',
         });
 
+        // Structured payload mirrors the legacy SSE `result` event shape so
+        // the modal can rebuild lead previews from Realtime events without
+        // re-fetching profile data.
+        const grade = totalToGrade(result.score.total);
         await appendLog(runId, [{
           step: 'score-success',
           message: `${profile.name} pontuou ${result.score.total}`,
           timestamp: new Date().toISOString(),
+          data: {
+            index: i,
+            url,
+            name: profile.name,
+            role: profile.role,
+            company_name: profile.company,
+            linkedin_url: url,
+            score: grade,
+            score_total: result.score.total,
+            score_dimensions: result.score.dimensions,
+            score_justification: result.score.justification,
+            email: profile.contactEmail,
+            phone: profile.contactPhone,
+            connections: profile.connections,
+            about: profile.about,
+            message: result.message,
+            is_recently_active: profile.isRecentlyActive,
+            experience_matches_icp: profile.experienceMatchesICP,
+          },
         }]);
         leadsCreated += 1;
       } catch (err) {
@@ -213,6 +253,7 @@ Retorne JSON: { "score": { "total": number, "dimensions": { "company_fit": numbe
           step: 'score-error',
           message: errorMsg,
           timestamp: new Date().toISOString(),
+          data: { index: i, url, error: errorMsg },
         }]);
       }
     }

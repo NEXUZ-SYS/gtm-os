@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { ProspectForm } from "@/components/prospect-form";
 import { AgentFeed } from "@/components/agent-feed";
 
 export function ProspectClient() {
-  const [stream, setStream] = useState<ReadableStream | null>(null);
+  const [runId, setRunId] = useState<string | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [dailyUsage, setDailyUsage] = useState<{ used: number; limit: number } | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/prospect")
@@ -19,29 +19,32 @@ export function ProspectClient() {
 
   function handleSubmitting() {
     setIsRunning(true);
-    setStream(null);
+    setRunId(null);
+    setErrorMessage(null);
   }
 
-  function handleStart(newStream: ReadableStream, controller: AbortController) {
-    abortRef.current = controller;
-    setStream(newStream);
+  function handleStart(newRunId: string) {
+    setRunId(newRunId);
+  }
+
+  function handleError(message: string) {
+    setIsRunning(false);
+    setRunId(null);
+    setErrorMessage(message);
   }
 
   const handleComplete = useCallback(() => {
-    abortRef.current = null;
     setIsRunning(false);
   }, []);
-
-  function handleCancel() {
-    if (abortRef.current) {
-      abortRef.current.abort();
-      abortRef.current = null;
-    }
-  }
 
   return (
     <div className="space-y-6">
       <h2 className="text-2xl font-semibold text-slate-900">Prospectar</h2>
+      {errorMessage && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {errorMessage}
+        </div>
+      )}
       {dailyUsage && dailyUsage.used >= dailyUsage.limit && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
           <strong>Limite diario do LinkedIn atingido</strong> ({dailyUsage.used}/{dailyUsage.limit} perfis).
@@ -58,9 +61,10 @@ export function ProspectClient() {
         <ProspectForm
           onStart={handleStart}
           onSubmitting={handleSubmitting}
+          onError={handleError}
           isRunning={isRunning}
         />
-        <AgentFeed stream={stream} isRunning={isRunning} onComplete={handleComplete} onCancel={handleCancel} />
+        <AgentFeed runId={runId} isRunning={isRunning} onComplete={handleComplete} />
       </div>
     </div>
   );
