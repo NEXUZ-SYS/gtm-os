@@ -1,6 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { companyDiscoveryRequestSchema } from "@/lib/validations/schemas";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { registerRun } from "@/lib/agent/active-runs";
+import { runDiscoveryGraph } from "@/lib/agent/run-discovery";
 
 export const dynamic = "force-dynamic";
 
@@ -24,108 +26,44 @@ export async function POST(request: Request) {
     .eq("user_id", user.id)
     .single();
 
-  // Create agent run
-  const { data: run } = await supabase.from("agent_runs").insert({
-    user_id: user.id,
-    region: parsed.data.region,
-    quantity: parsed.data.quantity,
-    status: "running",
-  }).select().single();
+  // INSERT with throttle: fails if user already has running run (partial unique index 023)
+  const { data: run, error: insertError } = await supabase
+    .from("agent_runs")
+    .insert({
+      user_id: user.id,
+      region: parsed.data.region,
+      quantity: parsed.data.quantity,
+      status: "running",
+    })
+    .select()
+    .single();
 
-  const abortSignal = request.signal;
-  const encoder = new TextEncoder();
+  if (insertError) {
+    if (insertError.code === '23505') {
+      return new Response("Já existe uma run em andamento. Aguarde ou cancele.", { status: 409 });
+    }
+    console.error('[Discover] insert failed', insertError);
+    return new Response("DB error", { status: 500 });
+  }
 
-  const stream = new ReadableStream({
-    async start(controller) {
-      let cancelled = false;
-      const accumulatedLog: Array<{ step: string; message: string; timestamp: string }> = [];
+  const runId = run!.id;
+  const signal = registerRun(runId);
 
-      abortSignal.addEventListener("abort", () => { cancelled = true; });
-
-      // Send runId to client so it can update status on cancel
-      controller.enqueue(encoder.encode(`data: ${JSON.stringify({ runId: run!.id })}\n\n`));
-
-      try {
-        const { buildCompanyDiscoveryGraph } = await import("@/lib/agent/company-discovery/graph");
-        const graph = buildCompanyDiscoveryGraph();
-
-        const eventStream = await graph.stream(
-          {
-            userId: user.id,
-            sector: parsed.data.sector,
-            region: parsed.data.region,
-            sizes: parsed.data.sizes,
-            keywords: parsed.data.keywords,
-            freeText: parsed.data.freeText,
-            quantity: parsed.data.quantity,
-            companyProfile: companyProfile ?? null,
-          },
-          { recursionLimit: 200, streamMode: "updates", signal: abortSignal }
-        );
-
-        for await (const event of eventStream) {
-          if (cancelled) break;
-          // Collect log entries from node updates
-          for (const nodeData of Object.values(event)) {
-            const nd = nodeData as Record<string, unknown>;
-            if (nd?.log && Array.isArray(nd.log)) {
-              accumulatedLog.push(...(nd.log as typeof accumulatedLog));
-            }
-          }
-          const data = JSON.stringify(event);
-          controller.enqueue(encoder.encode(`data: ${data}\n\n`));
-        }
-
-        const companiesFound = accumulatedLog.filter((l) => l.step === "save_company" && l.message.startsWith("Empresa salva")).length;
-
-        if (cancelled) {
-          await supabase.from("agent_runs").update({
-            status: "cancelled",
-            finished_at: new Date().toISOString(),
-            log: accumulatedLog,
-            leads_found: companiesFound,
-            leads_approved: companiesFound,
-          }).eq("id", run!.id);
-        } else {
-          await supabase.from("agent_runs").update({
-            status: "completed",
-            finished_at: new Date().toISOString(),
-            log: accumulatedLog,
-            leads_found: companiesFound,
-            leads_approved: companiesFound,
-          }).eq("id", run!.id);
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ done: true })}\n\n`));
-        }
-      } catch (error) {
-        if (abortSignal.aborted) {
-          await supabase.from("agent_runs").update({
-            status: "cancelled",
-            finished_at: new Date().toISOString(),
-            log: accumulatedLog,
-          }).eq("id", run!.id);
-        } else {
-          console.error("[Company Discovery Error]", error);
-          await supabase.from("agent_runs").update({
-            status: "failed",
-            finished_at: new Date().toISOString(),
-            log: accumulatedLog,
-          }).eq("id", run!.id);
-          try {
-            const errorMsg = error instanceof Error ? error.message : "Discovery failed";
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: errorMsg })}\n\n`));
-          } catch { /* stream closed */ }
-        }
-      } finally {
-        try { controller.close(); } catch { /* already closed */ }
-      }
+  // Fire-and-forget with explicit .catch — never let promise rejection escape the request handler
+  void runDiscoveryGraph({
+    runId,
+    userId: user.id,
+    signal,
+    params: {
+      sector: parsed.data.sector,
+      region: parsed.data.region,
+      sizes: parsed.data.sizes,
+      keywords: parsed.data.keywords,
+      freeText: parsed.data.freeText,
+      quantity: parsed.data.quantity,
     },
-  });
+    companyProfile: companyProfile ?? null,
+  }).catch((err) => console.error('[run-discovery/fatal]', runId, err));
 
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache",
-      Connection: "keep-alive",
-    },
-  });
+  return Response.json({ runId }, { status: 202 });
 }
