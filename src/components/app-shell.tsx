@@ -9,10 +9,11 @@ const STORAGE_KEY = "sidebar-collapsed";
 
 interface AppShellProps {
   userEmail?: string;
+  userId?: string;
   children: React.ReactNode;
 }
 
-export function AppShell({ userEmail, children }: AppShellProps) {
+export function AppShell({ userEmail, userId, children }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -52,6 +53,7 @@ export function AppShell({ userEmail, children }: AppShellProps) {
           collapsed={collapsed}
           onToggle={toggleCollapsed}
           userEmail={userEmail}
+          userId={userId}
         />
       </div>
 
@@ -68,6 +70,7 @@ export function AppShell({ userEmail, children }: AppShellProps) {
             <Sidebar
               collapsed={false}
               userEmail={userEmail}
+              userId={userId}
               onNavClick={closeMobile}
             />
           </div>

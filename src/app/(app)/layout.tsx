@@ -9,7 +9,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!user) redirect("/login");
 
   return (
-    <AppShell userEmail={user.email}>
+    <AppShell userEmail={user.email} userId={user.id}>
       {children}
     </AppShell>
   );

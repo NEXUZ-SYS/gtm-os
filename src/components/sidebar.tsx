@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
+import { ActiveRunsBadge } from "@/components/active-runs-badge";
 
 const navigation = [
   { name: "Nova Busca", href: "/dashboard", icon: Plus },
@@ -33,9 +34,10 @@ interface SidebarProps {
   onToggle?: () => void;
   onNavClick?: () => void;
   userEmail?: string;
+  userId?: string;
 }
 
-export function Sidebar({ collapsed, onToggle, onNavClick, userEmail }: SidebarProps) {
+export function Sidebar({ collapsed, onToggle, onNavClick, userEmail, userId }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -153,6 +155,7 @@ export function Sidebar({ collapsed, onToggle, onNavClick, userEmail }: SidebarP
               Ver todas
             </Link>
           )}
+          {userId && <ActiveRunsBadge userId={userId} collapsed={collapsed} />}
         </div>
       </nav>
 
