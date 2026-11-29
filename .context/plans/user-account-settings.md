@@ -37,7 +37,7 @@ phases:
     name: "Validation"
     prevc: "V"
     agent: "code-reviewer + security-auditor"
-lastUpdated: "2026-04-28T21:52:50.846Z"
+lastUpdated: "2026-04-29T15:02:10.035Z"
 ---
 
 # User Account Settings — Implementation Plan
@@ -144,11 +144,4 @@ lastUpdated: "2026-04-28T21:52:50.846Z"
 
 ## Execution History
 
-> Last updated: 2026-04-28T21:52:50.846Z | Progress: 0%
-
-
-## Evidence & Follow-up
-
-- **Artifacts:** Commits per task (E.1–E.9 + V validation), PR link.
-- **Success metrics:** All 10 design test scenarios pass; PR merged.
-- **Follow-up:** Avatar upload (separate spec), reauth-with-current-password gate (separate spec).
+> Last updated: 2026-04-29T15:02:10.035Z | Progress: 0%

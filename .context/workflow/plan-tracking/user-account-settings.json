@@ -1,0 +1,17 @@
+{
+  "decisions": [
+    {
+      "title": "Phase R review consolidated — APPROVE WITH CHANGES",
+      "description": "Both reviewers (security-auditor + database-specialist) returned APPROVE WITH CHANGES. Four Medium-severity items addressed inline in docs/plans/2026-04-27-user-account-settings-implementation.md before advancing to Execution: (1) tightened safeNext() with strict path boundaries + traversal/backslash filters in Task 3; (2) generic error message + server-side log in updateEmail (Task 4) to prevent email enumeration; (3) lazy-create fallback chain Google OAuth metadata → email local-part → \"Usuário\" with NEVER-OVERWRITE doc comment in Task 5; (4) added Launch prerequisites section requiring Supabase \"Secure email change\" toggle as compensating control for no-reauth design choice. Also applied DB nice-to-haves: IF NOT EXISTS, length CHECK constraints. Lows L2 (forgot-password timing) and L3 (password length) tracked as future follow-ups, not blocking.",
+      "phase": "R",
+      "alternatives": [
+        "Implement reauth-with-current-password gate now (rejected: out of design scope, Secure email change is sufficient compensating control)",
+        "Bump password minimum to 10 chars (rejected: design says 8 acceptable for B2B threat model; revisit when HIBP enabled)",
+        "Add CAPTCHA to forgot-password (rejected: out of MVP scope, timing side-channel is Low)"
+      ],
+      "status": "accepted",
+      "id": "dec-1777381682668",
+      "decidedAt": "2026-04-28T13:08:02.668Z"
+    }
+  ]
+}

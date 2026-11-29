@@ -1,0 +1,17 @@
+{
+  "active": [
+    {
+      "slug": "user-account-settings",
+      "path": "plans/user-account-settings.md",
+      "title": "User Account Settings — Implementation",
+      "summary": "Approved design at [`docs/plans/2026-04-27-user-account-settings-design.md`](../../docs/plans/2026-04-27-user-account-settings-design.md).",
+      "linkedAt": "2026-04-28T13:02:15.220Z",
+      "status": "active",
+      "approval_status": "approved",
+      "approved_at": "2026-04-28T13:02:24.652Z",
+      "approved_by": "solo-dev"
+    }
+  ],
+  "completed": [],
+  "primary": "user-account-settings"
+}

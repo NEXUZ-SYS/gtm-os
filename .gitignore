@@ -44,3 +44,4 @@ claude-code-proxy/
 # dotcontext local caches
 .context/cache/
 .context/harness/
+.env.supabase
